@@ -6,7 +6,7 @@
      calcular en el servidor al hacer el pedido.
    · DEMO (navegador): si config.js está vacío. Todo se guarda en este navegador. */
 (function () {
-  const KEY = 'mqg_db_v1';
+  const KEY = 'mqg_db_v2';
   const CACHE = 'mqg_cache_v2';
   const D = window.MQG_DEFAULTS;
   const CFG = window.MQG_CONFIG || {};
