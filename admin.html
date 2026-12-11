@@ -24,6 +24,16 @@
     <button class="btn btn--gold btn--block">Entrar</button>
     <p class="form__msg err" id="loginMsg"></p>
     <p class="fine" data-local>Modo demo: los datos se guardan solo en este navegador.</p>
+    <button type="button" class="linkbtn" data-online id="forgot">¿Olvidaste tu contraseña?</button>
+  </form>
+  <form class="card form login__box" id="pwForm" hidden>
+    <img src="img/logo.jpg" alt="" class="login__logo">
+    <h1>Nueva contraseña</h1>
+    <p class="fine">Escribe tu nueva contraseña (mínimo 8 caracteres) y guárdala en un lugar seguro.</p>
+    <label>Nueva contraseña<input type="password" name="pw1" minlength="8" autocomplete="new-password" required></label>
+    <label>Repítela<input type="password" name="pw2" minlength="8" autocomplete="new-password" required></label>
+    <button class="btn btn--gold btn--block">Guardar y entrar</button>
+    <p class="form__msg err" id="pwMsg"></p>
   </form>
 </div>
 

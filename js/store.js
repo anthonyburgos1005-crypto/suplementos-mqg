@@ -498,6 +498,28 @@
     if (!data.session) return false;
     try { if (!(await adminCheck())) return false; await adminLoad(); return true; } catch (e) { return false; }
   }
+  // ---------- recuperar contraseña ----------
+  // el enlace del correo vuelve a esta página con #...type=recovery (o #error=... si venció)
+  const hash0 = location.hash || '';
+  let recovery = /type=recovery/.test(hash0);
+  const recoveryError = /error_code=otp_expired|error=access_denied/.test(hash0) ? 'El enlace del correo ya venció o ya se usó. Pide uno nuevo.' : '';
+  const recoveryWaiters = [];
+  if (sb) sb.auth.onAuthStateChange((ev) => { if (ev === 'PASSWORD_RECOVERY') { recovery = true; recoveryWaiters.splice(0).forEach((fn) => fn()); } });
+  function onRecovery(fn) { if (recovery) fn(); else recoveryWaiters.push(fn); }
+  async function sendReset(email) {
+    if (!sb) throw new Error('No se pudo conectar con Supabase.');
+    const { error } = await sb.auth.resetPasswordForEmail(String(email).trim(), { redirectTo: location.origin + location.pathname });
+    if (error) throw new Error(/rate limit/i.test(error.message) ? 'Ya se enviaron varios correos. Espera una hora e inténtalo otra vez.' : errMsg(error));
+  }
+  async function setPassword(pw) {
+    const { data } = await sb.auth.getSession();
+    if (!data.session) throw new Error('El enlace ya venció. Vuelve a pedir el correo.');
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) throw new Error(/different from the old/i.test(error.message) ? 'Debe ser distinta a la anterior.' : /least/i.test(error.message) ? 'Debe tener al menos 8 caracteres.' : errMsg(error));
+    recovery = false; history.replaceState(null, '', location.pathname);
+    if (!(await adminCheck())) { await sb.auth.signOut(); throw new Error('Contraseña cambiada, pero esta cuenta todavía no tiene acceso al panel.'); }
+    await adminLoad();
+  }
   async function adminLogout() { admin = false; if (sb) await sb.auth.signOut(); }
   async function seedCatalog() {
     const d = fresh();
@@ -534,7 +556,7 @@
     purchases, loyaltyFor, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,
     spinCheck, spin, raffleJoin,
-    adminLogin, adminResume, adminLogout, adminLoad, seedCatalog, uploadImage, refreshStock,
+    adminLogin, adminResume, adminLogout, sendReset, setPassword, onRecovery, recoveryError, get recovery() { return recovery; }, adminLoad, seedCatalog, uploadImage, refreshStock,
     get me() { return me; }, isOwner, canSede,
     storeSale, staffCustomer, redeemReward, teamList, teamSet, teamRemove,
     flush: () => syncing, sedes: SEDES

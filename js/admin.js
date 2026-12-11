@@ -58,6 +58,23 @@
     catch (er) { msg.textContent = er.message; }
     b.disabled = false;
   });
+  $('#forgot').addEventListener('click', async () => {
+    const f = $('#loginForm'); const msg = $('#loginMsg');
+    if (!/^[^@s]+@[^@s]+.[^@s]+$/.test(f.email.value.trim())) { msg.textContent = 'Escribe primero tu correo arriba y vuelve a presionar aquí.'; f.email.focus(); return; }
+    const b = $('#forgot'); b.disabled = true;
+    try { await M.sendReset(f.email.value); msg.className = 'form__msg ok'; msg.textContent = 'Listo: revisa tu correo (también Spam) y abre el enlace en este mismo navegador.'; }
+    catch (er) { msg.className = 'form__msg err'; msg.textContent = er.message; }
+    b.disabled = false;
+  });
+  const showPw = () => { $('#loginForm').hidden = true; $('#pwForm').hidden = false; $('#login').hidden = false; $('#app').hidden = true; $('#pwForm').pw1.focus(); };
+  $('#pwForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target; const msg = $('#pwMsg');
+    if (f.pw1.value !== f.pw2.value) { msg.textContent = 'Las dos contraseñas no son iguales.'; return; }
+    const b = f.querySelector('button'); b.disabled = true; msg.textContent = '';
+    try { await M.setPassword(f.pw1.value); f.reset(); $('#pwForm').hidden = true; $('#loginForm').hidden = false; enter(); toast('Contraseña cambiada ✓'); }
+    catch (er) { msg.textContent = er.message; }
+    b.disabled = false;
+  });
   $('#logout').addEventListener('click', async () => { sessionStorage.removeItem('mqg_admin'); if (M.online) await M.adminLogout(); location.reload(); });
   M.onError((m) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 6000); });
 
@@ -623,7 +640,9 @@ f.addEventListener('submit', async (ev) => {
   M.onChange(() => { if (!$('#app').hidden && $('#modal').hidden && !document.activeElement.closest('.cell-in, form')) rerender(); });
   if (!M.online && sessionStorage.getItem('mqg_admin') === '1') enter();
   if (M.online) {
-    M.adminResume().then((ok) => { if (ok) enter(); });
+    if (M.recoveryError) { $('#loginMsg').textContent = M.recoveryError; history.replaceState(null, '', location.pathname); }
+    if (M.recovery) showPw(); else M.adminResume().then((ok) => { if (ok && !M.recovery) enter(); });
+    M.onRecovery(showPw);
     // traer pedidos nuevos cada minuto y al volver a la pestaña (si no estás editando)
     const idle = () => !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
     const refresh = () => { if (M.isAdmin && idle() && document.visibilityState === 'visible') M.adminLoad(true).catch(() => {}); };
