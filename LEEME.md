@@ -10,7 +10,7 @@
 
 ## Conectar Supabase (una sola vez)
 1. **Crear el proyecto:** en supabase.com crea un proyecto (región São Paulo). Guarda tú la contraseña de la base; no se usa en la web.
-2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*. Luego, en otra *New query*, haz lo mismo con `supabase/02_roles.sql` (niveles Dueño y Vendedor).
+2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*. Luego, en otra *New query*, haz lo mismo con `supabase/02_roles.sql` (niveles Dueño y Vendedor) y después con `supabase/03_permisos.sql` (permisos de las tablas).
 3. **Crear tu usuario de admin:** *Authentication → Users → Add user → Create new user*, con tu correo y una contraseña, y marca **Auto Confirm User**.
 4. **Hacerte Dueño:** en *SQL Editor* ejecuta (con tu correo):
    ```sql

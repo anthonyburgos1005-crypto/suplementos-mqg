@@ -5,6 +5,6 @@
    NUNCA pongas aquí la clave "service_role" / "secret".
    Si lo dejas vacío, la web funciona en modo demo (datos solo en el navegador). */
 window.MQG_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://lzfjkfshhjmoddzyczcb.supabase.co',
+  supabaseAnonKey: 'sb_publishable_8I1XTByVk0EGH8pRpblp-w_DdPFuHds'
 };
