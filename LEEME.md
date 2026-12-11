@@ -10,9 +10,9 @@
 
 ## Conectar Supabase (una sola vez)
 1. **Crear el proyecto:** en supabase.com crea un proyecto (región São Paulo). Guarda tú la contraseña de la base; no se usa en la web.
-2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*.
+2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*. Luego, en otra *New query*, haz lo mismo con `supabase/02_roles.sql` (niveles Dueño y Vendedor).
 3. **Crear tu usuario de admin:** *Authentication → Users → Add user → Create new user*, con tu correo y una contraseña, y marca **Auto Confirm User**.
-4. **Darle permiso de admin:** en *SQL Editor* ejecuta (con tu correo):
+4. **Hacerte Dueño:** en *SQL Editor* ejecuta (con tu correo):
    ```sql
    insert into public.admins (user_id)
    select id from auth.users where email = 'TU_CORREO@gmail.com'
@@ -21,6 +21,12 @@
 5. **Cerrar registros nuevos:** *Authentication → Sign In / Providers → Allow new users to sign up* → desactivado.
 6. **Conectar la web:** en *Project Settings → API* copia **Project URL** y la clave **anon / publishable** en `js/config.js`. Nunca uses la clave `service_role` / `secret`.
 7. **Cargar el catálogo:** entra al panel con tu correo y presiona **Cargar catálogo inicial**.
+
+## Niveles de acceso (Panel → Equipo)
+- **Dueño:** control total (precios, promos, packs, ruleta, descuentos, sedes, sorteos, clientes, respaldo y equipo).
+- **Vendedor:** solo su sede (Moquegua, Ilo o ambas). Ve y cambia el estado de los pedidos de su sede, registra ventas en tienda, actualiza el stock de su sede, consulta la tarjeta de un cliente por celular y canjea premios. No ve precios editables, ni la lista de clientes, ni el sorteo, ni el equipo.
+- **Agregar a un trabajador:** créale su usuario en Supabase (*Authentication → Users → Add user*, con Auto Confirm User). Luego en *Panel → Equipo* escribe su correo, elige **Vendedor** y su sede. Desde ahí también se le quita el acceso.
+- Las reglas las aplica la base de datos, no solo el panel.
 
 ## Qué completar
 1. **Sedes** (Panel → Sedes): dirección, horario, Google Maps y portada de Moquegua e Ilo.

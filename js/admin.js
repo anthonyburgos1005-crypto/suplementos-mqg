@@ -22,9 +22,20 @@
   // en línea: correo y contraseña de Supabase · demo: PIN
   $$(M.online ? '[data-local]' : '[data-online]').forEach((el) => { el.hidden = true; });
   $$(M.online ? '[data-online] input' : '[data-local] input').forEach((el) => { el.required = true; });
+  // pestañas según el nivel: el vendedor solo ve Pedidos, Stock y Clientes
+  const STAFF_TABS = ['pedidos', 'productos', 'clientes'];
+  const allowed = (t) => !!views[t] && (M.isOwner() || STAFF_TABS.includes(t));
   function enter() {
-    $('#login').hidden = true; $('#app').hidden = false; show(sessionStorage.getItem('mqg_tab') || 'dash');
-    if (M.online && M.status() === 'empty') offerSeed();
+    $('#login').hidden = true; $('#app').hidden = false;
+    const owner = M.isOwner();
+    $$('#tabs [data-tab]').forEach((b) => { b.hidden = !allowed(b.dataset.tab); });
+    const pb = $('#tabs [data-tab="productos"]'); if (pb) pb.textContent = owner ? 'Productos y stock' : 'Stock';
+    const cb = $('#tabs [data-tab="clientes"]'); if (cb) cb.textContent = owner ? 'Clientes y fidelización' : 'Consultar cliente';
+    const who = M.me;
+    $('#whoami').innerHTML = '<b>' + (owner ? 'Dueño' : 'Vendedor') + '</b>' + (who.email ? '<small>' + esc(who.email) + '</small>' : '') +
+      (!owner ? '<small>' + (who.sedes.length ? who.sedes.map(sedeName).join(' · ') : 'Ambas sedes') + '</small>' : '');
+    show(sessionStorage.getItem('mqg_tab') || (owner ? 'dash' : 'pedidos'));
+    if (M.online && M.status() === 'empty') { if (owner) offerSeed(); else toast('La tienda aún no tiene catálogo: pídele al dueño que lo cargue.'); }
   }
   function offerSeed() {
     openModal('<h3>Primera vez en línea</h3><p>La base de datos está vacía. Sube el catálogo inicial (101 productos, packs, promos, ruleta, sedes y stock) para empezar a vender.</p>' +
@@ -54,7 +65,7 @@
   let tab = 'dash';
   const views = {};
   function show(t) {
-    tab = views[t] ? t : 'dash'; sessionStorage.setItem('mqg_tab', tab);
+    tab = allowed(t) ? t : (M.isOwner() ? 'dash' : 'pedidos'); sessionStorage.setItem('mqg_tab', tab);
     $$('#tabs button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === tab));
     $$('#tabs button').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); });
     views[tab]();
@@ -108,6 +119,8 @@
         '</tbody></table></div>' + (low.length > 12 ? '<p class="fine">y ' + (low.length - 12) + ' más en Productos y stock.</p>' : '') : '<p class="fine">Todo con stock.</p>') +
       '</div><div class="panel"><h3>Últimos pedidos</h3>' + ordersTable(d.orders.slice(0, 6), true) + '</div></div>';
   };
+  // descuento de tarjeta que le toca a quien ya tiene n compras
+  const loyaltyAt = (n) => { const pos = (n % 10) + 1; const st = db().settings; return pos === 5 && st.loyalty5 ? { pct: st.loyalty5, label: '5ª compra' } : pos === 10 && st.loyalty10 ? { pct: st.loyalty10, label: '10ª compra' } : null; };
   const kpi = (l, v, s) => '<div class="kpi"><span>' + esc(l) + '</span><b>' + esc(String(v)) + '</b><small>' + esc(s) + '</small></div>';
 
   // ================= PRODUCTOS =================
@@ -118,23 +131,25 @@
     if (pf.only === 'low') list = list.filter((p) => SEDES.some((k) => M.stockOf(p, k) <= 2));
     if (pf.only === 'promo') list = list.filter((p) => p.promo || p.gift);
     if (pf.only === 'off') list = list.filter((p) => !p.active);
-    main().innerHTML = '<div class="ph"><div><h2>Productos y stock</h2><p>' + db().products.length + ' productos. Los cambios se guardan al salir de cada casilla.</p></div>' +
+    const own = M.isOwner();
+    const cell = (html, txt) => own ? html : '<span class="ro">' + txt + '</span>';
+    main().innerHTML = '<div class="ph"><div><h2>' + (own ? 'Productos y stock' : 'Stock') + '</h2><p>' + (own ? db().products.length + ' productos. Los cambios se guardan al salir de cada casilla.' : 'Actualiza el stock de tu sede: el cambio se guarda al salir de la casilla. Los precios solo los cambia el dueño.') + '</p></div>' +
       '<div class="bar"><input id="pq" type="search" placeholder="Buscar…" value="' + esc(pf.q) + '">' +
       '<select id="pcat"><option value="">Todas las categorías</option>' + M.CATS.map((c) => '<option value="' + c.id + '"' + (pf.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>' +
       '<select id="ponly"><option value="">Todos</option><option value="low"' + (pf.only === 'low' ? ' selected' : '') + '>Stock bajo</option><option value="promo"' + (pf.only === 'promo' ? ' selected' : '') + '>Con promo o regalo</option><option value="off"' + (pf.only === 'off' ? ' selected' : '') + '>Ocultos</option></select>' +
-      '<button class="tbtn tbtn--gold" data-newp>+ Nuevo producto</button></div></div>' +
-      '<div class="tbl-wrap"><table><thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Promo</th><th>Regalo</th>' + SEDES.map((k) => '<th>Stock ' + esc(sedeName(k)) + '</th>').join('') + '<th>Top</th><th>Visible</th><th></th></tr></thead><tbody>' +
+      (own ? '<button class="tbtn tbtn--gold" data-newp>+ Nuevo producto</button>' : '') + '</div></div>' +
+      '<div class="tbl-wrap"><table><thead><tr><th></th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Promo</th><th>Regalo</th>' + SEDES.map((k) => '<th>Stock ' + esc(sedeName(k)) + '</th>').join('') + (own ? '<th>Top</th><th>Visible</th><th></th>' : '') + '</tr></thead><tbody>' +
       (list.length ? list.map((p) => '<tr data-id="' + esc(p.id) + '">' +
         '<td><img class="thumb" src="' + esc(p.thumb || p.img) + '" alt="" loading="lazy"></td>' +
         '<td class="pname"><b>' + esc(p.name) + '</b><small>' + esc((p.brand ? p.brand + ' · ' : '') + p.detail) + '</small></td>' +
         '<td><span class="pill">' + esc(catName(p.cat)) + '</span></td>' +
-        '<td><input class="cell-in" data-f="price" type="number" min="0" step="0.5" value="' + p.price + '"></td>' +
-        '<td><input class="cell-in" data-f="promo" type="number" min="0" step="0.5" placeholder="—" value="' + (p.promo || '') + '"></td>' +
-        '<td><input class="cell-in w" data-f="gift" placeholder="—" value="' + esc(p.gift || '') + '"></td>' +
-        SEDES.map((k) => '<td><input class="cell-in' + (M.stockOf(p, k) === 0 ? ' out' : '') + '" data-f="stock" data-sede="' + k + '" type="number" min="0" step="1" value="' + M.stockOf(p, k) + '"></td>').join('') +
-        '<td><button class="toggle" data-tg="top" aria-pressed="' + !!p.top + '" aria-label="Destacado"></button></td>' +
+        '<td>' + cell('<input class="cell-in" data-f="price" type="number" min="0" step="0.5" value="' + p.price + '">', money(p.price)) + '</td>' +
+        '<td>' + cell('<input class="cell-in" data-f="promo" type="number" min="0" step="0.5" placeholder="—" value="' + (p.promo || '') + '">', p.promo ? money(p.promo) : '—') + '</td>' +
+        '<td>' + cell('<input class="cell-in w" data-f="gift" placeholder="—" value="' + esc(p.gift || '') + '">', esc(p.gift || '—')) + '</td>' +
+        SEDES.map((k) => '<td>' + (M.canSede(k) ? '<input class="cell-in' + (M.stockOf(p, k) === 0 ? ' out' : '') + '" data-f="stock" data-sede="' + k + '" type="number" min="0" step="1" value="' + M.stockOf(p, k) + '">' : '<span class="ro">' + M.stockOf(p, k) + '</span>') + '</td>').join('') +
+        (own ? '<td><button class="toggle" data-tg="top" aria-pressed="' + !!p.top + '" aria-label="Destacado"></button></td>' +
         '<td><button class="toggle" data-tg="active" aria-pressed="' + !!p.active + '" aria-label="Visible"></button></td>' +
-        '<td><button class="tbtn" data-editp>Editar</button></td></tr>').join('') : '<tr><td colspan="12" class="empty-row">Sin resultados.</td></tr>') +
+        '<td><button class="tbtn" data-editp>Editar</button></td>' : '') + '</tr>').join('') : '<tr><td colspan="12" class="empty-row">Sin resultados.</td></tr>') +
       '</tbody></table></div>';
     $('#pq').addEventListener('input', (e) => { pf.q = e.target.value; const pos = e.target.selectionStart; views.productos(); const i = $('#pq'); i.focus(); i.setSelectionRange(pos, pos); });
     $('#pcat').addEventListener('change', (e) => { pf.cat = e.target.value; views.productos(); });
@@ -146,6 +161,8 @@
     const inp = e.target.closest('.cell-in'); if (!inp) return;
     const tr = inp.closest('tr'); const p = M.product(tr.dataset.id); if (!p) return;
     const f = inp.dataset.f; const v = inp.value.trim();
+    if (f !== 'stock' && !M.isOwner()) return;
+    if (f === 'stock' && !M.canSede(inp.dataset.sede)) return;
     if (f === 'price') { const n = Number(v); if (!(n > 0)) { toast('Precio inválido'); inp.value = p.price; return; } p.price = n; }
     else if (f === 'promo') { const n = Number(v); p.promo = v && n > 0 ? n : null; if (p.promo && p.promo >= p.price) toast('Ojo: la promo es mayor o igual al precio regular, no se mostrará'); }
     else if (f === 'gift') p.gift = v;
@@ -329,14 +346,14 @@
   // ================= PEDIDOS =================
   let of = { status: '', sede: '' };
   views.pedidos = function () {
-    const list = db().orders.filter((o) => (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede));
-    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.length + ' pedidos registrados. Cancelar un pedido devuelve el stock y el premio usado.</p></div>' +
+    const list = db().orders.filter((o) => M.canSede(o.sede) && (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede));
+    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Cancelar un pedido devuelve el stock y el premio usado.</p></div>' +
       '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + Object.keys(STATUS).map((s) => '<option' + (of.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' +
-      '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' +
-      '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="orders">Exportar CSV</button></div></div>' +
+      (SEDES.filter(M.canSede).length > 1 ? '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
+      '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-csv="orders">Exportar CSV</button>' : '') + '</div></div>' +
       ordersTable(list, false);
     $('#ofs').addEventListener('change', (e) => { of.status = e.target.value; views.pedidos(); });
-    $('#ofd').addEventListener('change', (e) => { of.sede = e.target.value; views.pedidos(); });
+    if ($('#ofd')) $('#ofd').addEventListener('change', (e) => { of.sede = e.target.value; views.pedidos(); });
   };
   function ordersTable(list, compact) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Sede</th>' + (compact ? '' : '<th>Entrega</th><th>Pago</th><th>Detalle</th>') + '<th class="n">Total</th><th>Estado</th>' + (compact ? '' : '<th></th>') + '</tr></thead><tbody>' +
@@ -362,29 +379,30 @@
     const t = e.target.closest('[data-instore]'); if (!t) return;
     openModal('<h3>Venta en tienda</h3><p>Registra una compra presencial: suma un sello a la Tarjeta MQG y habilita un giro de ruleta.</p><form class="form" id="isf">' +
       '<div class="row2"><label>Nombre<input name="name" required></label><label>Celular<input name="phone" required inputmode="numeric"></label></div>' +
-      '<div class="row2"><label>Sede<select name="sede">' + SEDES.map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label>' +
+      '<div class="row2"><label>Sede<select name="sede">' + SEDES.filter(M.canSede).map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label>' +
       '<label>Monto total (S/)<input name="total" type="number" min="0" step="0.5" required></label></div>' +
       '<label>Pago<select name="payment">' + ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'].map((p) => '<option>' + p + '</option>').join('') + '</select></label>' +
       '<label>Detalle (opcional)<input name="detail" placeholder="Ej. Nitro Whey 1.1kg + creatina"></label>' +
       '<div id="isInfo" class="fine"></div><button class="btn btn--gold btn--sm">Registrar venta</button></form>');
     const f = $('#isf');
-    f.phone.addEventListener('input', () => {
+f.phone.addEventListener('input', async () => {
       const ph = f.phone.value;
       if (!M.validPhone(ph)) { $('#isInfo').textContent = ''; return; }
-      const l = M.loyaltyFor(ph); const r = M.pendingRewards(ph);
-      $('#isInfo').innerHTML = 'Esta será su compra N° ' + (M.purchases(ph) + 1) + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta.</b>' : '') + (r.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(r[0].prize.label) + '</b> (márcalo como canjeado en Ruleta si lo usa).' : '');
+      try {
+        const c = await M.staffCustomer(ph); if (M.normPhone(f.phone.value) !== c.phone) return;
+        if (c.name && !f.name.value) f.name.value = c.name;
+        const l = loyaltyAt(c.purchases);
+        $('#isInfo').innerHTML = 'Esta será su compra N° ' + (c.purchases + 1) + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta.</b>' : '') + (c.rewards.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(c.rewards[0].prize.label) + '</b> (canjéalo en ' + (M.isOwner() ? 'Clientes' : 'Consultar cliente') + ' si lo usa).' : '');
+      } catch (er) { $('#isInfo').textContent = er.message; }
     });
-    f.addEventListener('submit', (ev) => {
+f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (!M.validPhone(f.phone.value)) { toast('Celular inválido'); return; }
-      const total = Number(f.total.value) || 0;
-      const order = {
-        id: 'MQG-' + Math.random().toString(36).slice(2, 7).toUpperCase(), date: new Date().toISOString(), channel: 'tienda',
-        customer: { name: f.name.value.trim(), phone: M.normPhone(f.phone.value) }, sede: f.sede.value, mode: 'tienda', address: '', payment: f.payment.value, notes: '',
-        items: [{ kind: 'manual', id: '', name: f.detail.value.trim() || 'Venta en tienda', qty: 1, unit: total, regular: total }], gifts: [], discounts: [],
-        regular: total, subtotal: total, disc: 0, deliveryFee: 0, total, savings: 0, status: 'entregado', spinUsed: false, rewardUsed: null, purchaseNumber: M.purchases(f.phone.value) + 1
-      };
-      db().orders.unshift(order); M.save(); closeModal(); rerender();
+      if (f.dataset.busy) return; f.dataset.busy = '1';
+      let order;
+      try { order = await M.storeSale({ name: f.name.value, phone: f.phone.value, sede: f.sede.value, total: Math.round((Number(f.total.value) || 0) * 100) / 100, payment: f.payment.value, detail: f.detail.value }); }
+      catch (er) { delete f.dataset.busy; toast(er.message); return; }
+      closeModal(); rerender();
       openModal('<h3>Venta registrada</h3><p>Comparte este código con el cliente para que gire la ruleta en la web:</p><div class="order-code">' + esc(order.id) + '</div>' +
         '<p class="fine" style="margin-top:12px">Compra N° ' + order.purchaseNumber + ' de ' + esc(order.customer.name) + '.</p>' +
         '<a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="https://wa.me/51' + esc(order.customer.phone) + '?text=' + encodeURIComponent('¡Gracias por tu compra en Suplementos MQG! Tu código para girar la ruleta es ' + order.id + '. Entra a nuestra web, sección Ruleta.') + '">Enviar código por WhatsApp</a>');
@@ -394,11 +412,45 @@
   // ================= CLIENTES =================
   let cq = '';
   views.clientes = function () {
+    if (!M.isOwner()) { main().innerHTML = '<div class="ph"><div><h2>Consultar cliente</h2><p>Busca por celular para ver su Tarjeta MQG y canjear premios de la ruleta en tienda.</p></div></div>' + lookupHTML(); bindLookup(); return; }
+    clientesOwner();
+  };
+  function lookupHTML() {
+    return '<div class="panel lookup"><form class="bar" id="lkf"><input name="phone" inputmode="numeric" maxlength="12" placeholder="Celular del cliente (9 dígitos)" value="' + esc(lk.phone) + '" required><button class="tbtn tbtn--gold">Buscar</button><button type="button" class="tbtn" data-instore>+ Venta en tienda</button></form><div id="lkr"></div></div>';
+  }
+  const lk = { phone: '' };
+  function bindLookup() {
+    const go = async (phone) => {
+      const box = $('#lkr'); if (!box) return;
+      if (!M.validPhone(phone)) { box.innerHTML = '<p class="fine">Escribe un celular válido de 9 dígitos.</p>'; return; }
+      lk.phone = M.normPhone(phone); box.innerHTML = '<p class="fine">Buscando…</p>';
+      let c; try { c = await M.staffCustomer(lk.phone); } catch (er) { box.innerHTML = '<p class="form__msg err">' + esc(er.message) + '</p>'; return; }
+      const done = c.purchases > 0 && c.purchases % 10 === 0 ? 10 : c.purchases % 10;
+      const l = loyaltyAt(c.purchases);
+      box.innerHTML = '<div class="lookup__card"><h3>' + esc(c.name || 'Cliente sin nombre') + ' <small class="muted">' + esc(c.phone) + '</small></h3>' +
+        '<div>' + c.purchases + ' compra' + (c.purchases === 1 ? '' : 's') + ' · <span class="mini-stamps">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < done ? 'on' : '') + (i === 4 || i === 9 ? ' r' : '') + '"></i>').join('') + '</span></div>' +
+        '<div>Próxima compra: ' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span>' : '<span class="muted">sin descuento de tarjeta</span>') + '</div>' +
+        '<div><b>Premios de ruleta pendientes</b></div>' +
+        (c.rewards.length ? c.rewards.map((r) => '<div class="rw-row"><span><b>' + esc(r.prize.label) + '</b><br><small class="muted">' + esc(r.code || '') + '</small></span><button class="tbtn tbtn--gold" data-redeem="' + esc(r.id) + '">Canjear en tienda</button></div>').join('') : '<p class="fine">No tiene premios pendientes.</p>') +
+        '</div>';
+    };
+    $('#lkf').addEventListener('submit', (e) => { e.preventDefault(); go(e.target.phone.value); });
+    if (lk.phone) go(lk.phone);
+  }
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-redeem]'); if (!b) return;
+    if (!confirm('¿Marcar este premio como canjeado en tienda? Ya no se podrá usar en la web.')) return;
+    b.disabled = true;
+    try { await M.redeemReward(b.dataset.redeem); toast('Premio canjeado ✓'); rerender(); }
+    catch (er) { b.disabled = false; toast(er.message); }
+  });
+  function clientesOwner() {
     const st = db().settings;
     let list = M.customers();
     if (cq) list = list.filter((c) => (c.name + ' ' + c.phone).toLowerCase().includes(cq.toLowerCase()));
     main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Cada pedido no cancelado suma un sello.</p></div>' +
       '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre o celular" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="clients">Exportar CSV</button></div></div>' +
+      lookupHTML() + '<h3 class="sub">Todos los clientes</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Sede</th><th class="n">Compras</th><th>Tarjeta</th><th>Próxima compra</th><th class="n">Total</th><th>Premios</th><th>Última</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((c) => {
         const inCycle = c.orders % 10; const done = c.orders > 0 && inCycle === 0 ? 10 : inCycle;
@@ -411,6 +463,42 @@
       }).join('') : '<tr><td colspan="9" class="empty-row">Aún no hay clientes. Aparecerán con su primer pedido.</td></tr>') +
       '</tbody></table></div>';
     $('#cq').addEventListener('input', (e) => { cq = e.target.value; const pos = e.target.selectionStart; views.clientes(); const i = $('#cq'); i.focus(); i.setSelectionRange(pos, pos); });
+    bindLookup();
+  }
+
+  // ================= EQUIPO (solo dueño) =================
+  views.equipo = function () {
+    main().innerHTML = '<div class="ph"><div><h2>Equipo</h2><p>Quién entra al panel y qué puede hacer. <b>Dueño</b>: todo. <b>Vendedor</b>: pedidos y stock de su sede, ventas en tienda, consultar clientes y canjear premios.</p></div></div>' +
+      (M.online ? '<div class="grid2"><div class="panel"><h3>Agregar o cambiar a alguien</h3>' +
+        '<p class="fine">1) Crea su usuario en Supabase → Authentication → Users → Add user (correo + contraseña + Auto Confirm User). 2) Escribe aquí su correo y elige su nivel.</p>' +
+        '<form class="form" id="tmf"><label>Correo<input name="email" type="email" required></label>' +
+        '<label>Nivel<select name="role"><option value="vendedor">Vendedor</option><option value="dueno">Dueño (control total)</option></select></label>' +
+        '<div><span class="fine">Sedes del vendedor</span><div class="checks">' + SEDES.map((k) => '<label><input type="checkbox" name="sede" value="' + k + '" checked> ' + esc(sedeName(k)) + '</label>').join('') + '</div></div>' +
+        '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form></div>' +
+        '<div class="panel"><h3>Personas con acceso</h3><div id="tml"><p class="fine">Cargando…</p></div></div></div>'
+        : '<div class="panel"><p>El equipo se administra cuando la tienda está conectada a Supabase (modo en línea). En modo demo solo hay un acceso con PIN.</p></div>');
+    if (!M.online) return;
+    const paint = (list) => {
+      $('#tml').innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>Correo</th><th>Nivel</th><th>Sedes</th><th></th></tr></thead><tbody>' +
+        list.map((t) => '<tr><td class="pname"><b>' + esc(t.email || '(usuario borrado)') + '</b>' + (t.me ? '<small>Tú</small>' : '') + '</td>' +
+          '<td><span class="pill ' + (t.role === 'dueno' ? 'pill--warn' : 'pill--blue') + '">' + (t.role === 'dueno' ? 'Dueño' : 'Vendedor') + '</span></td>' +
+          '<td>' + (t.role === 'dueno' || !t.sedes.length ? 'Todas' : t.sedes.map(sedeName).join(', ')) + '</td>' +
+          '<td>' + (t.me ? '' : '<button class="tbtn tbtn--danger" data-tmrm="' + esc(t.user_id) + '" data-email="' + esc(t.email || '') + '">Quitar</button>') + '</td></tr>').join('') +
+        '</tbody></table></div>';
+    };
+    M.teamList().then(paint).catch((er) => { $('#tml').innerHTML = '<p class="form__msg err">' + esc(er.message) + '</p>'; });
+    $('#tmf').addEventListener('submit', async (e) => {
+      e.preventDefault(); const f = e.target;
+      const sedes = $$('input[name=sede]:checked', f).map((i) => i.value);
+      if (f.role.value === 'vendedor' && !sedes.length) { toast('Elige al menos una sede'); return; }
+      try { paint(await M.teamSet(f.email.value.trim(), f.role.value, f.role.value === 'dueno' || sedes.length === SEDES.length ? [] : sedes)); f.reset(); toast('Equipo actualizado ✓'); }
+      catch (er) { toast(er.message); }
+    });
+    $('#tml').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-tmrm]'); if (!b) return;
+      if (!confirm('¿Quitarle el acceso al panel a ' + b.dataset.email + '?')) return;
+      try { paint(await M.teamRemove(b.dataset.tmrm)); toast('Acceso quitado'); } catch (er) { toast(er.message); }
+    });
   };
 
   // ================= SORTEOS =================

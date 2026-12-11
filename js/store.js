@@ -416,18 +416,82 @@
     takeSnap();
     if (!silent || true) emit();
   }
+  // nivel de acceso: 'dueno' (todo) o 'vendedor' (solo sus sedes). sedes vacío = todas
+  let me = ONLINE ? { role: null, sedes: [], email: '' }
+    : { role: sessionStorage.getItem('mqg_demo_role') || 'dueno', sedes: JSON.parse(sessionStorage.getItem('mqg_demo_sedes') || '[]'), email: '' };
+  const isOwner = () => me.role === 'dueno';
+  const canSede = (k) => isOwner() || !me.sedes.length || me.sedes.includes(k);
   async function adminCheck() {
-    const { data, error } = await sb.rpc('is_admin');
+    const { data, error } = await sb.rpc('my_role');
     if (error) throw error;
-    return data === true;
+    if (!data || !data.role) return false;
+    me = { role: data.role, sedes: data.sedes || [], email: data.email || '' };
+    return true;
   }
   async function adminLogin(email, password) {
     if (!sb) throw new Error('No se pudo conectar con Supabase. Revisa js/config.js y tu internet.');
     const { error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password });
     if (error) throw new Error(/Invalid login/i.test(error.message) ? 'Correo o contraseña incorrectos.' : errMsg(error));
-    if (!(await adminCheck())) { await sb.auth.signOut(); throw new Error('Esta cuenta no tiene permiso de administrador. Revisa el paso 4 de la guía.'); }
+    if (!(await adminCheck())) { await sb.auth.signOut(); throw new Error('Esta cuenta todavía no tiene acceso. Pídele al dueño que te agregue en Panel → Equipo.'); }
     await adminLoad();
   }
+
+  // ---------- trabajo de tienda (dueño y vendedor) ----------
+  async function storeSale(p) {
+    if (!canSede(p.sede)) throw new Error('No puedes registrar ventas en esa sede');
+    if (!ONLINE) {
+      const total = Number(p.total) || 0;
+      const order = {
+        id: 'MQG-' + Math.random().toString(36).slice(2, 7).toUpperCase(), date: new Date().toISOString(), channel: 'tienda', source: 'tienda',
+        customer: { name: String(p.name).trim(), phone: normPhone(p.phone) }, sede: p.sede, mode: 'tienda', address: '', payment: p.payment, notes: '',
+        items: [{ kind: 'manual', id: '', name: String(p.detail || '').trim() || 'Venta en tienda', qty: 1, unit: total, regular: total }], gifts: [], discounts: [],
+        regular: total, subtotal: total, disc: 0, deliveryFee: 0, total, savings: 0, status: 'entregado', spinUsed: false, rewardUsed: null, purchaseNumber: purchases(p.phone) + 1
+      };
+      db.orders.unshift(order); save();
+      return order;
+    }
+    await syncing;
+    const { data, error } = await sb.rpc('store_sale', { p: { name: p.name, phone: p.phone, sede: p.sede, total: String(p.total), payment: p.payment, detail: p.detail || '' } });
+    if (error) throw new Error(errMsg(error));
+    db.orders.unshift(data); if (snap) snap.orders[data.id] = JSON.stringify(data);
+    emit();
+    return data;
+  }
+  async function staffCustomer(phone) {
+    const ph = normPhone(phone);
+    if (!ONLINE) {
+      const last = db.orders.find((o) => o.customer.phone === ph);
+      return { phone: ph, name: last ? last.customer.name : '', purchases: db.orders.filter((o) => o.customer.phone === ph && o.status !== 'cancelado').length, rewards: pendingRewards(ph) };
+    }
+    const { data, error } = await sb.rpc('staff_customer', { p_phone: ph });
+    if (error) throw new Error(errMsg(error));
+    return data;
+  }
+  async function redeemReward(id) {
+    const local = db.rewards.find((r) => r.id === id);
+    if (!ONLINE) {
+      if (!local || local.status !== 'pendiente') throw new Error('Ese premio ya fue canjeado o no existe');
+      Object.assign(local, { status: 'canjeado', redeemedAt: new Date().toISOString(), redeemedOrder: 'tienda' }); save();
+      return local;
+    }
+    await syncing;
+    const { data, error } = await sb.rpc('staff_redeem', { p_id: id });
+    if (error) throw new Error(errMsg(error));
+    if (local) { Object.assign(local, data); if (snap) snap.rewards[id] = JSON.stringify(local); }
+    emit();
+    return data;
+  }
+
+  // ---------- equipo (solo dueño, en línea) ----------
+  async function teamCall(fn, args) {
+    if (!ONLINE) throw new Error('El equipo se administra cuando la tienda está en línea (Supabase).');
+    const { data, error } = await sb.rpc(fn, args || {});
+    if (error) throw new Error(errMsg(error));
+    return data;
+  }
+  const teamList = () => teamCall('team_list');
+  const teamSet = (email, role, sedes) => teamCall('team_set', { p_email: email, p_role: role, p_sedes: sedes });
+  const teamRemove = (userId) => teamCall('team_remove', { p_user: userId });
   async function adminResume() {
     if (!sb) return false;
     const { data } = await sb.auth.getSession();
@@ -471,6 +535,8 @@
     quote, placeOrder, setOrderStatus,
     spinCheck, spin, raffleJoin,
     adminLogin, adminResume, adminLogout, adminLoad, seedCatalog, uploadImage, refreshStock,
+    get me() { return me; }, isOwner, canSede,
+    storeSale, staffCustomer, redeemReward, teamList, teamSet, teamRemove,
     flush: () => syncing, sedes: SEDES
   };
 })();
