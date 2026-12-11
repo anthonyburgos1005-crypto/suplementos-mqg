@@ -19,13 +19,36 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
   // ---------- acceso ----------
-  function enter() { $('#login').hidden = true; $('#app').hidden = false; show(sessionStorage.getItem('mqg_tab') || 'dash'); }
-  $('#loginForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (e.target.pin.value === String(db().settings.adminPin)) { sessionStorage.setItem('mqg_admin', '1'); enter(); }
-    else $('#loginMsg').textContent = 'PIN incorrecto.';
+  // en línea: correo y contraseña de Supabase · demo: PIN
+  $$(M.online ? '[data-local]' : '[data-online]').forEach((el) => { el.hidden = true; });
+  $$(M.online ? '[data-online] input' : '[data-local] input').forEach((el) => { el.required = true; });
+  function enter() {
+    $('#login').hidden = true; $('#app').hidden = false; show(sessionStorage.getItem('mqg_tab') || 'dash');
+    if (M.online && M.status() === 'empty') offerSeed();
+  }
+  function offerSeed() {
+    openModal('<h3>Primera vez en línea</h3><p>La base de datos está vacía. Sube el catálogo inicial (101 productos, packs, promos, ruleta, sedes y stock) para empezar a vender.</p>' +
+      '<button class="btn btn--gold btn--block" id="seedBtn">Cargar catálogo inicial</button>');
+    $('#seedBtn').addEventListener('click', async (e) => {
+      e.target.disabled = true; e.target.textContent = 'Cargando…';
+      try { await M.seedCatalog(); closeModal(); toast('Catálogo cargado ✓'); rerender(); }
+      catch (er) { e.target.disabled = false; e.target.textContent = 'Cargar catálogo inicial'; toast(er.message); }
+    });
+  }
+  $('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target; const msg = $('#loginMsg');
+    if (!M.online) {
+      if (f.pin.value === String(db().settings.adminPin)) { sessionStorage.setItem('mqg_admin', '1'); enter(); }
+      else msg.textContent = 'PIN incorrecto.';
+      return;
+    }
+    const b = f.querySelector('button'); b.disabled = true; msg.textContent = '';
+    try { await M.adminLogin(f.email.value, f.password.value); f.password.value = ''; enter(); }
+    catch (er) { msg.textContent = er.message; }
+    b.disabled = false;
   });
-  $('#logout').addEventListener('click', () => { sessionStorage.removeItem('mqg_admin'); location.reload(); });
+  $('#logout').addEventListener('click', async () => { sessionStorage.removeItem('mqg_admin'); if (M.online) await M.adminLogout(); location.reload(); });
+  M.onError((m) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 6000); });
 
   // ---------- navegación ----------
   let tab = 'dash';
@@ -167,16 +190,21 @@
       db().packs.forEach((pk) => { pk.items = pk.items.filter((x) => x !== id); });
       M.save(); closeModal(); rerender(); toast('Producto eliminado');
     });
-    $('#pform').addEventListener('submit', (e) => {
+    $('#pform').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = e.target;
+      if (f.dataset.busy) return;
       const price = Number(f.price.value);
       if (!(price > 0)) { toast('Escribe un precio válido'); return; }
       const target = id ? p : Object.assign(p, { id: M.uid('n').toLowerCase() });
       target.name = f.name.value.trim(); target.brand = f.brand.value.trim(); target.cat = f.cat.value; target.detail = f.detail.value.trim();
       target.price = price; target.promo = Number(f.promo.value) > 0 ? Number(f.promo.value) : null; target.gift = f.gift.value.trim();
       SEDES.forEach((k) => { target.stock[k] = Math.max(0, Math.floor(Number(f['st_' + k].value) || 0)); });
-      if (uploaded) { target.img = uploaded; target.thumb = uploaded; }
+      if (uploaded) {
+        f.dataset.busy = '1';
+        try { uploaded = await M.uploadImage(uploaded, 'producto'); } catch (er) { delete f.dataset.busy; toast(er.message); return; }
+        target.img = uploaded; target.thumb = uploaded;
+      }
       else if (f.img.value.trim()) { target.img = f.img.value.trim(); target.thumb = f.img.value.trim(); }
       if (!target.img) { target.img = 'img/logo.jpg'; target.thumb = 'img/logo.jpg'; }
       if (!id) db().products.unshift(target);
@@ -325,7 +353,8 @@
   document.addEventListener('change', (e) => {
     const s = e.target.closest('[data-ost]'); if (!s) return;
     if (s.value === 'cancelado' && !confirm('¿Cancelar el pedido ' + s.dataset.ost + '? Se devolverá el stock a la sede.')) { rerender(); return; }
-    M.setOrderStatus(s.dataset.ost, s.value); toast('Estado actualizado'); rerender();
+    s.disabled = true;
+    Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then(() => { toast('Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
   });
 
   // venta presencial (suma a la tarjeta y habilita un giro)
@@ -439,8 +468,9 @@
     $$('[data-sedef]').forEach((form) => {
       let cover = null;
       form.querySelector('[data-covfile]').addEventListener('change', async (e) => { const f = e.target.files[0]; if (!f) return; cover = await fileToDataURL(f, 1200); form.querySelector('[data-cov]').src = cover; });
-      form.addEventListener('submit', (e) => {
+      form.addEventListener('submit', async (e) => {
         e.preventDefault(); const s = db().sedes[form.dataset.sedef]; const f = e.target;
+        if (cover && cover.startsWith('data:')) { try { cover = await M.uploadImage(cover, 'portada'); } catch (er) { toast(er.message); return; } }
         const wa = f.whatsapp.value.replace(/\D/g, '');
         if (wa.length < 9) { toast('Revisa el número de WhatsApp'); return; }
         Object.assign(s, { name: f.name.value.trim(), address: f.address.value.trim(), hours: f.hours.value.trim(), whatsapp: wa.length === 9 ? '51' + wa : wa, deliveryFee: Math.max(0, Number(f.deliveryFee.value) || 0), maps: f.maps.value.trim() });
@@ -459,18 +489,21 @@
       '<label>Tarjeta: 5ta compra (%)<input name="loyalty5" type="number" min="0" max="50" value="' + st.loyalty5 + '"></label>' +
       '<label>Tarjeta: 10ma compra (%)<input name="loyalty10" type="number" min="0" max="50" value="' + st.loyalty10 + '"></label></div>' +
       '<label>Instagram<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
-      '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>' +
+      (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +
       '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form></div>' +
-      '<div class="panel"><h3>Respaldo</h3><p class="fine">Hoy los datos viven en este navegador. Descarga un respaldo con frecuencia y súbelo en otro equipo si cambias de computadora.</p>' +
-      '<div class="bar"><button class="tbtn tbtn--gold" data-backup>Descargar respaldo (.json)</button><label class="tbtn" style="display:inline-flex;align-items:center;cursor:pointer">Restaurar respaldo<input type="file" accept="application/json" id="restore" hidden></label>' +
-      '<button class="tbtn tbtn--danger" data-reset>Restablecer datos iniciales</button></div></div>';
+      (M.online
+        ? '<div class="panel"><h3>Respaldo</h3><p class="fine">Los datos están en línea (Supabase) y se comparten entre ambas sedes. Igual puedes descargar una copia cuando quieras.</p>' +
+          '<div class="bar"><button class="tbtn tbtn--gold" data-backup>Descargar respaldo (.json)</button></div></div>'
+        : '<div class="panel"><h3>Respaldo</h3><p class="fine">Hoy los datos viven en este navegador. Descarga un respaldo con frecuencia y súbelo en otro equipo si cambias de computadora.</p>' +
+          '<div class="bar"><button class="tbtn tbtn--gold" data-backup>Descargar respaldo (.json)</button><label class="tbtn" style="display:inline-flex;align-items:center;cursor:pointer">Restaurar respaldo<input type="file" accept="application/json" id="restore" hidden></label>' +
+          '<button class="tbtn tbtn--danger" data-reset>Restablecer datos iniciales</button></div></div>');
     $('#cfg').addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
       ['firstPct', 'loyalty5', 'loyalty10'].forEach((k) => { st[k] = Math.max(0, Number(f[k].value) || 0); });
-      st.instagram = f.instagram.value.trim(); st.adminPin = f.adminPin.value.trim() || st.adminPin;
+      st.instagram = f.instagram.value.trim(); if (f.adminPin) st.adminPin = f.adminPin.value.trim() || st.adminPin;
       M.save(); toast('Configuración guardada ✓');
     });
-    $('#restore').addEventListener('change', (e) => {
+    if ($('#restore')) $('#restore').addEventListener('change', (e) => {
       const file = e.target.files[0]; if (!file) return;
       const fr = new FileReader();
       fr.onload = () => { try { const data = JSON.parse(fr.result); if (!data.products) throw 0; if (!confirm('Esto reemplaza todos los datos actuales por el respaldo. ¿Continuar?')) return; M.replace(data); toast('Respaldo restaurado ✓'); show('dash'); } catch (er) { toast('Archivo de respaldo inválido'); } };
@@ -500,5 +533,13 @@
   }
 
   M.onChange(() => { if (!$('#app').hidden && $('#modal').hidden && !document.activeElement.closest('.cell-in, form')) rerender(); });
-  if (sessionStorage.getItem('mqg_admin') === '1') enter();
+  if (!M.online && sessionStorage.getItem('mqg_admin') === '1') enter();
+  if (M.online) {
+    M.adminResume().then((ok) => { if (ok) enter(); });
+    // traer pedidos nuevos cada minuto y al volver a la pestaña (si no estás editando)
+    const idle = () => !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
+    const refresh = () => { if (M.isAdmin && idle() && document.visibilityState === 'visible') M.adminLoad(true).catch(() => {}); };
+    setInterval(refresh, 60000);
+    window.addEventListener('focus', refresh);
+  }
 })();

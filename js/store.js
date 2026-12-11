@@ -1,11 +1,19 @@
 /* Suplementos MQG — capa de datos y reglas del negocio.
-   Hoy guarda todo en el navegador (localStorage). Para operar con varias
-   personas a la vez, reemplaza load()/save() por una base de datos en línea
-   (Supabase, Firebase, etc.); el resto del sitio no necesita cambiar. */
+   Dos modos:
+   · EN LÍNEA (Supabase): si js/config.js tiene supabaseUrl y supabaseAnonKey.
+     Catálogo, stock, pedidos, premios, sorteo y tarjeta se comparten entre
+     todos los clientes y ambas sedes. Los precios y descuentos se vuelven a
+     calcular en el servidor al hacer el pedido.
+   · DEMO (navegador): si config.js está vacío. Todo se guarda en este navegador. */
 (function () {
   const KEY = 'mqg_db_v1';
+  const CACHE = 'mqg_cache_v2';
   const D = window.MQG_DEFAULTS;
+  const CFG = window.MQG_CONFIG || {};
+  const ONLINE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey);
+  const sb = ONLINE && window.supabase ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
   const clone = (o) => JSON.parse(JSON.stringify(o));
+  const TABLES = ['orders', 'rewards', 'raffle', 'winners'];
 
   function fresh() {
     return {
@@ -24,7 +32,7 @@
 
   function load() {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(ONLINE ? CACHE : KEY);
       if (!raw) return fresh();
       const db = JSON.parse(raw);
       const base = fresh();
@@ -35,13 +43,30 @@
   }
 
   let db = load();
+  let status = ONLINE ? (sb ? 'loading' : 'error') : 'local';
+  let admin = false;          // en línea: sesión de administrador con datos privados cargados
+  let snap = null;            // última versión guardada en el servidor (para enviar solo lo que cambió)
+  const cust = {};            // en línea: datos del cliente por celular {purchases, rewards}
   const listeners = [];
-  function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); }
-    catch (e) { alert('No se pudo guardar: el almacenamiento del navegador está lleno. Usa imágenes más livianas o enlaces a imágenes.'); }
-    listeners.forEach((fn) => fn(db));
+  const errListeners = [];
+  const emit = () => listeners.forEach((fn) => { try { fn(db); } catch (e) { console.error(e); } });
+  const fail = (e) => { const m = errMsg(e); errListeners.forEach((fn) => fn(m)); return m; };
+  function errMsg(e) {
+    const m = (e && (e.message || e.error_description || e.msg)) || String(e || 'Error');
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Sin conexión. Revisa tu internet e inténtalo otra vez.';
+    return m;
   }
-  window.addEventListener('storage', (e) => { if (e.key === KEY) { db = load(); listeners.forEach((fn) => fn(db)); } });
+
+  function save() {
+    if (!ONLINE) {
+      try { localStorage.setItem(KEY, JSON.stringify(db)); }
+      catch (e) { alert('No se pudo guardar: el almacenamiento del navegador está lleno. Usa imágenes más livianas o enlaces a imágenes.'); }
+    } else if (admin) {
+      queueSync();
+    }
+    emit();
+  }
+  if (!ONLINE) window.addEventListener('storage', (e) => { if (e.key === KEY) { db = load(); emit(); } });
 
   // ---------- utilidades ----------
   const money = (n) => 'S/ ' + (Math.round(n * 100) / 100).toFixed(Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2);
@@ -58,11 +83,16 @@
   const packStock = (pk, sede) => Math.min(...pk.items.map((id) => (product(id) ? stockOf(product(id), sede) : 0)));
 
   // ---------- clientes y fidelización ----------
+  const remoteCustomer = () => ONLINE && !admin;
   function ordersOf(phone) {
+    if (remoteCustomer()) return [];
     const ph = normPhone(phone);
     return db.orders.filter((o) => o.customer.phone === ph && o.status !== 'cancelado');
   }
-  function purchases(phone) { return ordersOf(phone).length; }
+  function purchases(phone) {
+    if (remoteCustomer()) { const c = cust[normPhone(phone)]; return c ? c.purchases : 0; }
+    return ordersOf(phone).length;
+  }
   // descuento para la PRÓXIMA compra según la tarjeta (ciclo de 10 sellos)
   function loyaltyFor(phone) {
     const n = purchases(phone) + 1;
@@ -71,9 +101,11 @@
     if (pos === 10) return { pct: db.settings.loyalty10, label: '10ª compra' };
     return null;
   }
+  // premios pendientes, el más antiguo primero (es el que se usa en la próxima compra)
   function pendingRewards(phone) {
     const ph = normPhone(phone);
-    return db.rewards.filter((r) => r.phone === ph && r.status === 'pendiente');
+    if (remoteCustomer()) { const c = cust[ph]; return c ? c.rewards : []; }
+    return db.rewards.filter((r) => r.phone === ph && r.status === 'pendiente').slice().reverse();
   }
   function customers() {
     const map = {};
@@ -85,6 +117,17 @@
     });
     return Object.values(map).sort((a, b) => b.last.localeCompare(a.last));
   }
+  // en línea: trae del servidor las compras y premios de un celular
+  async function loadCustomer(phone) {
+    const ph = normPhone(phone);
+    if (!remoteCustomer() || !validPhone(ph) || !sb) return null;
+    const { data, error } = await sb.rpc('get_customer', { p_phone: ph });
+    if (error) { fail(error); return null; }
+    cust[ph] = { purchases: data.purchases || 0, rewards: data.rewards || [], at: Date.now() };
+    emit();
+    return cust[ph];
+  }
+  const customerLoaded = (phone) => !remoteCustomer() || !!cust[normPhone(phone)];
 
   // ---------- cálculo del carrito ----------
   // cart: [{kind:'product'|'pack', id, qty}]
@@ -120,7 +163,7 @@
       discounts.push({ label: '1ra compra web −' + db.settings.firstPct + '%', amount: subtotal * db.settings.firstPct / 100 });
     } else if (known) {
       const l = loyaltyFor(phone);
-      if (l) { pctOff = l.pct; discounts.push({ label: 'Tarjeta MQG · ' + l.label + ' −' + l.pct + '%', amount: subtotal * l.pct / 100 }); }
+      if (l && l.pct > 0) { pctOff = l.pct; discounts.push({ label: 'Tarjeta MQG · ' + l.label + ' −' + l.pct + '%', amount: subtotal * l.pct / 100 }); }
     }
 
     let reward = null, freeShip = false;
@@ -150,21 +193,21 @@
   }
 
   // ---------- pedidos ----------
-  function placeOrder(cart, info) {
+  function placeOrderLocal(cart, info) {
     const q = quote(cart, info);
     const id = 'MQG-' + Math.random().toString(36).slice(2, 7).toUpperCase();
     const order = {
-      id, date: new Date().toISOString(),
+      id, date: new Date().toISOString(), source: 'web',
       customer: { name: info.name.trim(), phone: normPhone(info.phone) },
       sede: info.sede, mode: info.mode, address: info.address || '', payment: info.payment, notes: info.notes || '',
-      items: q.lines.map((l) => ({ kind: l.kind, id: l.id, name: l.name, detail: l.detail || '', qty: l.qty, unit: l.unit, regular: l.regular })),
+      items: q.lines.map((l) => ({ kind: l.kind, id: l.id, name: l.name, detail: l.detail || '', qty: l.qty, unit: l.unit, regular: l.regular,
+        items: l.kind === 'pack' ? (pack(l.id) ? pack(l.id).items.slice() : []) : [l.id] })),
       gifts: q.gifts.map((g) => g.label),
       discounts: q.discounts.map((d) => ({ label: d.label, amount: d.amount })),
       regular: q.regular, subtotal: q.subtotal, disc: q.disc, deliveryFee: q.deliveryFee, total: q.total, savings: q.savings,
       status: 'pendiente', spinUsed: false, rewardUsed: q.reward ? q.reward.id : null,
       purchaseNumber: purchases(info.phone) + 1
     };
-    // descontar stock de la sede
     cart.forEach((c) => {
       const ids = c.kind === 'pack' ? (pack(c.id) ? pack(c.id).items : []) : [c.id];
       ids.forEach((pid) => { const p = product(pid); if (p) p.stock[info.sede] = Math.max(0, stockOf(p, info.sede) - c.qty); });
@@ -174,24 +217,44 @@
     save();
     return order;
   }
+  async function placeOrder(cart, info) {
+    if (!ONLINE) return placeOrderLocal(cart, info);
+    if (!sb) throw new Error('No se pudo conectar con la tienda. Revisa tu internet y recarga la página.');
+    const { data, error } = await sb.rpc('place_order', {
+      p_cart: cart.map((c) => ({ kind: c.kind, id: c.id, qty: c.qty })),
+      p_info: { name: info.name, phone: info.phone, sede: info.sede, mode: info.mode, address: info.address || '', payment: info.payment, notes: info.notes || '' }
+    });
+    if (error) throw new Error(errMsg(error));
+    loadCustomer(info.phone);
+    refreshStock();
+    return data;
+  }
 
-  function setOrderStatus(id, status) {
-    const o = db.orders.find((x) => x.id === id); if (!o) return;
+  function setOrderStatusLocal(o, status) {
     const was = o.status;
     o.status = status;
-    // si se cancela, devolver stock y premio
     if (status === 'cancelado' && was !== 'cancelado') {
       o.items.forEach((it) => {
-        const ids = it.kind === 'pack' ? (pack(it.id) ? pack(it.id).items : []) : [it.id];
+        const ids = it.items || (it.kind === 'pack' ? (pack(it.id) ? pack(it.id).items : []) : [it.id]);
         ids.forEach((pid) => { const p = product(pid); if (p) p.stock[o.sede] = stockOf(p, o.sede) + it.qty; });
       });
-      if (o.rewardUsed) { const r = db.rewards.find((x) => x.id === o.rewardUsed); if (r) { r.status = 'pendiente'; delete r.redeemedOrder; } }
+      if (o.rewardUsed) { const r = db.rewards.find((x) => x.id === o.rewardUsed); if (r) { r.status = 'pendiente'; delete r.redeemedOrder; delete r.redeemedAt; } }
     }
     save();
   }
+  async function setOrderStatus(id, status) {
+    const o = db.orders.find((x) => x.id === id); if (!o) return;
+    if (!ONLINE) return setOrderStatusLocal(o, status);
+    await syncing;
+    const { data, error } = await sb.rpc('admin_set_status', { p_id: id, p_status: status });
+    if (error) throw new Error(errMsg(error));
+    Object.assign(o, data);
+    snap.orders[id] = JSON.stringify(o);
+    if (status === 'cancelado') await adminLoad(true); else emit();
+  }
 
   // ---------- ruleta ----------
-  function spinCheck(orderId, phone) {
+  function spinCheckLocal(orderId, phone) {
     const o = db.orders.find((x) => x.id.toUpperCase() === String(orderId || '').trim().toUpperCase());
     if (!o) return { ok: false, msg: 'No encontramos ese código de pedido.' };
     if (o.customer.phone !== normPhone(phone)) return { ok: false, msg: 'El celular no coincide con el pedido.' };
@@ -206,24 +269,44 @@
     for (const z of list) { r -= Number(z.weight); if (r <= 0) return z; }
     return list[list.length - 1];
   }
-  function spin(orderId, phone) {
-    const chk = spinCheck(orderId, phone);
-    if (!chk.ok) return chk;
-    const z = pickPrize();
-    chk.order.spinUsed = true;
-    const reward = {
-      id: uid('R'), code: 'PREMIO-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
-      phone: chk.order.customer.phone, name: chk.order.customer.name, orderId: chk.order.id,
-      prize: { id: z.id, label: z.label, type: z.type, value: z.value },
-      status: 'pendiente', createdAt: new Date().toISOString()
-    };
-    db.rewards.unshift(reward);
-    save();
-    return { ok: true, prize: z, reward };
+  async function spinCheck(orderId, phone) {
+    if (!ONLINE) return spinCheckLocal(orderId, phone);
+    if (!sb) return { ok: false, msg: 'Sin conexión con la tienda.' };
+    const { data, error } = await sb.rpc('spin', { p_order: String(orderId || ''), p_phone: String(phone || ''), p_dry: true });
+    if (error) return { ok: false, msg: errMsg(error) };
+    return data;
+  }
+  async function spin(orderId, phone) {
+    if (!ONLINE) {
+      const chk = spinCheckLocal(orderId, phone);
+      if (!chk.ok) return chk;
+      const z = pickPrize();
+      chk.order.spinUsed = true;
+      const reward = {
+        id: uid('R'), code: 'PREMIO-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
+        phone: chk.order.customer.phone, name: chk.order.customer.name, orderId: chk.order.id,
+        prize: { id: z.id, label: z.label, type: z.type, value: z.value },
+        status: 'pendiente', createdAt: new Date().toISOString()
+      };
+      db.rewards.unshift(reward);
+      save();
+      return { ok: true, prize: z, reward };
+    }
+    if (!sb) return { ok: false, msg: 'Sin conexión con la tienda.' };
+    const { data, error } = await sb.rpc('spin', { p_order: String(orderId || ''), p_phone: String(phone || ''), p_dry: false });
+    if (error) return { ok: false, msg: errMsg(error) };
+    if (data.ok) loadCustomer(phone);
+    return data;
   }
 
   // ---------- sorteo ----------
-  function raffleJoin(e) {
+  async function raffleJoin(e) {
+    if (ONLINE) {
+      if (!sb) return { ok: false, msg: 'Sin conexión con la tienda.' };
+      const { data, error } = await sb.rpc('raffle_join', { p_entry: { nombre: e.nombre, apellido: e.apellido, phone: e.phone, sede: e.sede } });
+      if (error) return { ok: false, msg: errMsg(error) };
+      return data;
+    }
     const month = db.settings.raffleMonth;
     const ph = normPhone(e.phone);
     if (db.raffle.some((x) => x.month === month && x.phone === ph)) return { ok: false, msg: 'Este celular ya está participando en el sorteo de este mes. ¡Suerte!' };
@@ -233,16 +316,161 @@
     return { ok: true, entry };
   }
 
+  // =====================================================================
+  //  EN LÍNEA: lectura del catálogo, sesión de admin y sincronización
+  // =====================================================================
+  const SEDES = () => Object.keys(db.sedes);
+  function catalogData(d) {
+    const settings = Object.assign({}, d.settings); delete settings.adminPin;
+    return { products: d.products.map((p) => { const c = Object.assign({}, p); delete c.stock; return c; }), packs: d.packs, sedes: d.sedes, prizes: d.prizes, settings };
+  }
+  function stockRows(d) {
+    const rows = [];
+    d.products.forEach((p) => Object.keys(d.sedes).forEach((s) => rows.push({ product_id: p.id, sede: s, qty: Math.max(0, Math.round(Number(stockOf(p, s)) || 0)) })));
+    return rows;
+  }
+  function applyCatalog(data, rows) {
+    const st = {};
+    (rows || []).forEach((r) => { (st[r.product_id] = st[r.product_id] || {})[r.sede] = r.qty; });
+    db.products = (data.products || []).map((p) => Object.assign({}, p, { stock: Object.assign({}, st[p.id] || {}) }));
+    db.packs = data.packs || [];
+    db.sedes = data.sedes || clone(D.sedes);
+    db.prizes = data.prizes || [];
+    db.settings = Object.assign({}, D.settings, data.settings || {});
+    delete db.settings.adminPin;
+  }
+  function writeCache() {
+    try { localStorage.setItem(CACHE, JSON.stringify(Object.assign({}, db, { orders: [], rewards: [], raffle: [], winners: [] }))); } catch (e) { /* sin espacio: no pasa nada */ }
+  }
+  async function fetchAll(table, order) {
+    let out = [], from = 0;
+    for (;;) {
+      let q = sb.from(table).select('*');
+      if (order) q = q.order(order, { ascending: false });
+      const { data, error } = await q.range(from, from + 999);
+      if (error) throw error;
+      out = out.concat(data);
+      if (data.length < 1000) return out;
+      from += 1000;
+    }
+  }
+  async function fetchCatalog() {
+    const [c, rows] = await Promise.all([sb.from('catalog').select('data').eq('id', 1).maybeSingle(), fetchAll('stock')]);
+    if (c.error) throw c.error;
+    if (!c.data) { status = 'empty'; emit(); return false; }
+    applyCatalog(c.data.data, rows);
+    status = 'ready';
+    writeCache();
+    return true;
+  }
+  async function refreshStock() {
+    if (!sb || status !== 'ready') return;
+    try {
+      const rows = await fetchAll('stock');
+      const st = {}; rows.forEach((r) => { (st[r.product_id] = st[r.product_id] || {})[r.sede] = r.qty; });
+      db.products.forEach((p) => { p.stock = Object.assign({}, st[p.id] || {}); });
+      if (snap) snap.stock = stockMap(db);
+      writeCache(); emit();
+    } catch (e) { /* se reintentará en la próxima carga */ }
+  }
+  const stockMap = (d) => { const m = {}; stockRows(d).forEach((r) => { m[r.product_id + '|' + r.sede] = r.qty; }); return m; };
+  function takeSnap() {
+    snap = { catalog: JSON.stringify(catalogData(db)), stock: stockMap(db) };
+    TABLES.forEach((t) => { snap[t] = {}; db[t].forEach((r) => { snap[t][r.id] = JSON.stringify(r); }); });
+  }
+
+  // enviar al servidor solo lo que cambió desde la última vez
+  let syncing = Promise.resolve();
+  function queueSync() { syncing = syncing.then(syncNow).catch(() => {}); return syncing; }
+  async function syncNow() {
+    if (!admin || !snap) return;
+    const chk = (r) => { if (r.error) throw r.error; return r; };
+    try {
+      const cat = JSON.stringify(catalogData(db));
+      if (cat !== snap.catalog) { chk(await sb.from('catalog').upsert({ id: 1, data: JSON.parse(cat), updated_at: new Date().toISOString() })); snap.catalog = cat; }
+      const sm = stockMap(db);
+      const changed = Object.keys(sm).filter((k) => sm[k] !== snap.stock[k]).map((k) => { const [product_id, sede] = k.split('|'); return { product_id, sede, qty: sm[k] }; });
+      if (changed.length) { chk(await sb.from('stock').upsert(changed)); changed.forEach((r) => { snap.stock[r.product_id + '|' + r.sede] = r.qty; }); }
+      for (const t of TABLES) {
+        const cur = {}; db[t].forEach((r) => { cur[r.id] = JSON.stringify(r); });
+        const up = Object.keys(cur).filter((id) => cur[id] !== snap[t][id]);
+        const del = Object.keys(snap[t]).filter((id) => !(id in cur));
+        if (up.length) { chk(await sb.from(t).upsert(up.map((id) => ({ id, data: JSON.parse(cur[id]) })))); up.forEach((id) => { snap[t][id] = cur[id]; }); }
+        if (del.length) { chk(await sb.from(t).delete().in('id', del)); del.forEach((id) => { delete snap[t][id]; }); }
+      }
+      writeCache();
+    } catch (e) { fail('No se guardó en línea: ' + errMsg(e)); throw e; }
+  }
+
+  async function adminLoad(silent) {
+    await syncing;
+    const ok = await fetchCatalog();
+    if (!ok) { db.orders = []; db.rewards = []; db.raffle = []; db.winners = []; takeSnap(); admin = true; emit(); return; }
+    const [orders, rewards, raffle, winners] = await Promise.all([
+      fetchAll('orders', 'created_at'), fetchAll('rewards', 'created_at'), fetchAll('raffle', 'created_at'), fetchAll('winners', 'created_at')]);
+    db.orders = orders.map((r) => r.data);
+    db.rewards = rewards.map((r) => r.data);
+    db.raffle = raffle.map((r) => r.data);
+    db.winners = winners.map((r) => r.data);
+    admin = true;
+    takeSnap();
+    if (!silent || true) emit();
+  }
+  async function adminCheck() {
+    const { data, error } = await sb.rpc('is_admin');
+    if (error) throw error;
+    return data === true;
+  }
+  async function adminLogin(email, password) {
+    if (!sb) throw new Error('No se pudo conectar con Supabase. Revisa js/config.js y tu internet.');
+    const { error } = await sb.auth.signInWithPassword({ email: String(email).trim(), password });
+    if (error) throw new Error(/Invalid login/i.test(error.message) ? 'Correo o contraseña incorrectos.' : errMsg(error));
+    if (!(await adminCheck())) { await sb.auth.signOut(); throw new Error('Esta cuenta no tiene permiso de administrador. Revisa el paso 4 de la guía.'); }
+    await adminLoad();
+  }
+  async function adminResume() {
+    if (!sb) return false;
+    const { data } = await sb.auth.getSession();
+    if (!data.session) return false;
+    try { if (!(await adminCheck())) return false; await adminLoad(); return true; } catch (e) { return false; }
+  }
+  async function adminLogout() { admin = false; if (sb) await sb.auth.signOut(); }
+  async function seedCatalog() {
+    const d = fresh();
+    const r1 = await sb.from('catalog').upsert({ id: 1, data: catalogData(d), updated_at: new Date().toISOString() });
+    if (r1.error) throw new Error(errMsg(r1.error));
+    const r2 = await sb.from('stock').upsert(stockRows(d));
+    if (r2.error) throw new Error(errMsg(r2.error));
+    await adminLoad();
+  }
+  async function uploadImage(dataURL, prefix) {
+    if (!ONLINE) return dataURL;
+    const blob = await (await fetch(dataURL)).blob();
+    const name = (prefix || 'img') + '-' + Date.now().toString(36) + '.jpg';
+    const { error } = await sb.storage.from('imagenes').upload(name, blob, { contentType: 'image/jpeg', upsert: false });
+    if (error) throw new Error('No se pudo subir la imagen: ' + errMsg(error));
+    return sb.storage.from('imagenes').getPublicUrl(name).data.publicUrl;
+  }
+
+  // arranque en línea: muestra lo guardado y luego trae lo último del servidor
+  const ready = !ONLINE ? Promise.resolve() : (!sb ? Promise.resolve() : fetchCatalog().then(() => emit()).catch((e) => { status = 'error'; console.error(e); emit(); }));
+
   window.MQG = {
     get db() { return db; },
+    get online() { return ONLINE; },
+    get isAdmin() { return admin; },
+    status: () => status,
+    ready,
     CATS: D.CATS,
-    save, onChange: (fn) => listeners.push(fn),
-    reset() { db = fresh(); save(); },
-    replace(newDb) { db = Object.assign(fresh(), newDb); save(); },
+    save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn),
+    reset() { if (ONLINE) return; db = fresh(); save(); },
+    replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
     money, normPhone, validPhone, uid,
     product, pack, unitPrice, firstPrice, packRegular, stockOf, packStock,
-    purchases, loyaltyFor, pendingRewards, ordersOf, customers,
+    purchases, loyaltyFor, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,
-    spinCheck, spin, raffleJoin
+    spinCheck, spin, raffleJoin,
+    adminLogin, adminResume, adminLogout, adminLoad, seedCatalog, uploadImage, refreshStock,
+    flush: () => syncing, sedes: SEDES
   };
 })();

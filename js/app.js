@@ -325,7 +325,7 @@
     f += '<div><span>Delivery ' + esc(sedeName(S.sede)) + '</span><span>' + (q.deliveryFee ? money(q.deliveryFee) : (fee && q.baseFee ? 'Gratis (premio)' : 'Gratis')) + '</span></div>';
     f += '<div class="total"><span>Total</span><b>' + money(q.total) + '</b></div></div>';
     if (q.savings > 0) f += '<div class="savings">Estás ahorrando ' + money(q.savings) + (q.gifts.length ? ' + ' + q.gifts.length + ' regalo' + (q.gifts.length > 1 ? 's' : '') : '') + ' 🔥</div>';
-    f += '<button class="btn btn--gold btn--block" id="checkoutBtn">Finalizar pedido</button>';
+    f += '<button class="btn btn--wa btn--block" id="checkoutBtn"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.8-1.1-4.6-4-4.8-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.5.3.1.1.1.7-.1 1.1Z"/></svg> Pedir por WhatsApp</button>';
     foot.innerHTML = f;
   }
   function recoHTML(p) {
@@ -341,7 +341,7 @@
     const last = ls.get('mqg_last', {});
     const pays = ['Yape', 'Plin', 'Efectivo', 'Tarjeta', 'Transferencia', 'Contra entrega'];
     openModal('<form class="form" id="coForm" autocomplete="on">' +
-      '<h3>Finalizar pedido</h3><p>Tu pedido llega por WhatsApp a la sede elegida para confirmarlo.</p>' +
+      '<h3>Tu pedido</h3><p>Completa tus datos: al confirmar se abre WhatsApp con el detalle de tu pedido listo para enviar.</p>' +
       '<div class="row2"><label>Nombre y apellido<input name="name" required maxlength="60" value="' + esc(last.name || '') + '" autocomplete="name"></label>' +
       '<label>Celular<input name="phone" required inputmode="numeric" maxlength="12" value="' + esc(S.phone) + '" autocomplete="tel"></label></div>' +
       '<fieldset class="seg"><legend>Sede</legend>' + ['moquegua', 'ilo'].map((k) => '<label><input type="radio" name="sede" value="' + k + '"' + (k === S.sede ? ' checked' : '') + '><span>' + esc(sedeName(k)) + '</span></label>').join('') + '</fieldset>' +
@@ -351,7 +351,7 @@
       '<label>Notas (opcional)<textarea name="notes" maxlength="200" placeholder="Sabor alternativo, hora de entrega…"></textarea></label>' +
       '<div class="card" id="coSum" style="padding:16px"></div>' +
       '<p class="form__msg err" id="coMsg" role="alert"></p>' +
-      '<button class="btn btn--gold btn--block" type="submit">Confirmar pedido</button>' +
+      '<button class="btn btn--gold btn--block" type="submit" id="coSubmit">Confirmar y enviar por WhatsApp</button>' +
       '</form>', 'narrow');
     const form = $('#coForm');
     const upd = () => {
@@ -370,8 +370,9 @@
         (q.savings > 0 ? '<div class="savings" style="margin-bottom:0">Ahorro total: ' + money(q.savings) + '</div>' : '');
     };
     form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
-    form.addEventListener('submit', (e) => {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (form.dataset.busy) return;
       const fd = new FormData(form);
       const info = { name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''), sede: fd.get('sede'), mode: fd.get('mode'), address: String(fd.get('address') || ''), payment: fd.get('payment'), notes: String(fd.get('notes') || '') };
       const msg = $('#coMsg');
@@ -380,12 +381,24 @@
       if (info.mode === 'delivery' && info.address.trim().length < 5) { msg.textContent = 'Escribe tu dirección de entrega.'; return; }
       const over = M.quote(S.cart, { sede: info.sede }).lines.find((l) => l.qty > l.stock);
       if (over) { msg.textContent = over.name + ': solo hay ' + over.stock + ' en ' + sedeName(info.sede) + '.'; return; }
-      const order = M.placeOrder(S.cart, info);
+      // la ventana de WhatsApp se abre ya (si no, el navegador la bloquea) y se completa al registrar el pedido
+      const waWin = window.open('', '_blank');
+      if (waWin) { try { waWin.document.write('<p style="font:16px system-ui;padding:24px">Abriendo WhatsApp…</p>'); } catch (er) {} }
+      const btn = $('#coSubmit'); form.dataset.busy = '1'; btn.disabled = true; btn.textContent = 'Registrando pedido…'; msg.textContent = '';
+      let order;
+      try { order = await M.placeOrder(S.cart, info); }
+      catch (er) {
+        if (waWin) waWin.close();
+        msg.textContent = er.message; delete form.dataset.busy; btn.disabled = false; btn.textContent = 'Confirmar y enviar por WhatsApp';
+        return;
+      }
+      const waUrl = waLink(db().sedes[order.sede].whatsapp, orderText(order));
+      if (waWin) waWin.location.href = waUrl;
       S.phone = M.normPhone(info.phone); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
       ls.set('mqg_last', { name: info.name, address: info.address });
       if (info.sede !== S.sede) setSede(info.sede);
       S.cart = []; saveCart(); renderCart(); closeCart(); renderAll();
-      showConfirmation(order);
+      showConfirmation(order, !!waWin);
     });
   }
 
@@ -400,17 +413,18 @@
     if (o.gifts.length) L.push('🎁 Regalos: ' + o.gifts.join(', '));
     o.discounts.forEach((d) => L.push('➖ ' + d.label + (d.amount ? ': −' + money(d.amount) : '')));
     L.push('Delivery: ' + (o.deliveryFee ? money(o.deliveryFee) : 'gratis'));
-    L.push('*Total: ' + money(o.total) + '*');
+    L.push('*Total: ' + money(o.total) + '*' + (o.savings > 0 ? ' (ahorro ' + money(o.savings) + ')' : ''));
+    L.push('Compra N° ' + o.purchaseNumber + ' en la Tarjeta MQG');
     if (o.notes) L.push('Notas: ' + o.notes);
     return L.join('\n');
   }
 
-  function showConfirmation(o) {
+  function showConfirmation(o, opened) {
     const wa = waLink(db().sedes[o.sede].whatsapp, orderText(o));
     openModal('<div class="prize"><div class="ok-badge">✓</div><h3 style="font:900 italic 34px/1 var(--display);text-transform:uppercase;margin:0">¡Pedido registrado!</h3>' +
       '<p style="color:var(--muted)">Tu código de pedido es</p><div class="order-code">' + esc(o.id) + '</div>' +
-      '<p style="color:var(--muted)">Envíalo por WhatsApp a la sede ' + esc(sedeName(o.sede)) + ' para confirmarlo. Total: <b style="color:var(--text)">' + money(o.total) + '</b>' + (o.savings > 0 ? ' · ahorraste ' + money(o.savings) : '') + '</p>' +
-      '<div style="display:grid;gap:10px;margin-top:18px"><a class="btn btn--wa btn--block" target="_blank" rel="noopener" href="' + esc(wa) + '">Enviar pedido por WhatsApp</a>' +
+      '<p style="color:var(--muted)">' + (opened ? 'Se abrió WhatsApp con tu pedido: solo presiona <b style="color:var(--text)">Enviar</b>. ' : 'Envíalo por WhatsApp para confirmarlo. ') + 'Total: <b style="color:var(--text)">' + money(o.total) + '</b>' + (o.savings > 0 ? ' · ahorraste ' + money(o.savings) : '') + '</p>' +
+      '<div style="display:grid;gap:10px;margin-top:18px"><a class="btn btn--wa btn--block" target="_blank" rel="noopener" href="' + esc(wa) + '">' + (opened ? 'Abrir WhatsApp otra vez' : 'Enviar pedido por WhatsApp') + '</a>' +
       '<button class="btn btn--gold btn--block" data-gospin="' + esc(o.id) + '" data-phone="' + esc(o.customer.phone) + '">⟳ Girar la ruleta ahora</button></div>' +
       '<p class="fine" style="margin-top:14px">Compra N° ' + o.purchaseNumber + ' en tu Tarjeta MQG.</p></div>', 'narrow');
     burst();
@@ -466,12 +480,12 @@
     const msg = $('#spinMsg');
     if (order) { msg.className = 'form__msg ok'; msg.textContent = '¡Giro habilitado para el pedido ' + order.id + '! Toca GIRAR.'; }
   }
-  function doSpin() {
+  async function doSpin() {
     if (!S.spin || S.spinning) return;
-    const res = M.spin(S.spin.id, S.spin.customer.phone);
-    const msg = $('#spinMsg');
-    if (!res.ok) { msg.className = 'form__msg err'; msg.textContent = res.msg; setSpinReady(null); return; }
     S.spinning = true; $('#spinBtn').disabled = true;
+    const msg = $('#spinMsg');
+    const res = await M.spin(S.spin.id, S.spin.customer.phone);
+    if (!res.ok) { S.spinning = false; msg.className = 'form__msg err'; msg.textContent = res.msg; setSpinReady(null); return; }
     const prizes = db().prizes;
     const i = prizes.findIndex((z) => z.id === res.prize.id);
     const seg = 360 / prizes.length;
@@ -586,8 +600,7 @@
     else if (t.matches('[data-gospin]')) {
       closeModal();
       const f = $('#spinForm'); f.order.value = t.dataset.gospin; f.phone.value = t.dataset.phone;
-      const chk = M.spinCheck(t.dataset.gospin, t.dataset.phone);
-      if (chk.ok) setSpinReady(chk.order);
+      M.spinCheck(t.dataset.gospin, t.dataset.phone).then((chk) => { if (chk.ok) setSpinReady(chk.order); });
       $('#ruleta').scrollIntoView({ behavior: 'smooth' });
     }
     if (t.matches('[data-showcard]')) { const f = $('#cardForm'); f.phone.value = t.dataset.showcard; renderCard(t.dataset.showcard); }
@@ -608,6 +621,7 @@
       const next = M.validPhone(v) ? v : '';
       if (next !== S.phone) {
         S.phone = next; ls.set('mqg_phone', next);
+        if (next) M.loadCustomer(next);
         const pos = e.target.selectionStart; renderCart();
         const inp = $('#cartPhone'); if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (er) {} }
         renderCard(S.phone);
@@ -615,10 +629,11 @@
     }
   });
 
-  $('#spinForm').addEventListener('submit', (e) => {
+  $('#spinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const msg = $('#spinMsg');
-    const chk = M.spinCheck(f.order.value, f.phone.value);
+    msg.className = 'form__msg'; msg.textContent = 'Verificando…';
+    const chk = await M.spinCheck(f.order.value, f.phone.value);
     if (!chk.ok) { msg.className = 'form__msg err'; msg.textContent = chk.msg; setSpinReady(null); return; }
     setSpinReady(chk.order);
   });
@@ -628,20 +643,29 @@
     const v = e.target.phone.value;
     if (!M.validPhone(v)) { toast('Escribe un celular válido de 9 dígitos'); return; }
     S.phone = M.normPhone(v); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
+    M.loadCustomer(S.phone);
     renderCard(S.phone); renderCart();
   });
 
-  $('#raffleForm').addEventListener('submit', (e) => {
+  $('#raffleForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const msg = $('#raffleMsg');
     if (!M.validPhone(f.phone.value)) { msg.className = 'form__msg err'; msg.textContent = 'Escribe un celular válido de 9 dígitos.'; return; }
-    const r = M.raffleJoin({ nombre: f.nombre.value, apellido: f.apellido.value, phone: f.phone.value, sede: f.sede.value });
+    if (f.dataset.busy) return; f.dataset.busy = '1'; msg.className = 'form__msg'; msg.textContent = 'Enviando…';
+    const r = await M.raffleJoin({ nombre: f.nombre.value, apellido: f.apellido.value, phone: f.phone.value, sede: f.sede.value });
     msg.className = 'form__msg ' + (r.ok ? 'ok' : 'err');
     msg.textContent = r.ok ? '¡Listo ' + r.entry.nombre + '! Ya estás participando. Mucha suerte 🍀' : r.msg;
+    delete f.dataset.busy;
     if (r.ok) { f.reset(); burst(); }
   });
 
-  M.onChange(() => renderAll());
+  // al llegar datos nuevos se repinta todo sin perder el cursor del celular del carrito
+  M.onChange(() => {
+    const a = document.activeElement; const keep = a && a.id === 'cartPhone' ? a.selectionStart : null;
+    renderAll();
+    if (keep != null) { const inp = $('#cartPhone'); if (inp) { inp.focus(); try { inp.setSelectionRange(keep, keep); } catch (er) {} } }
+  });
+  M.onError((m) => toast(m));
 
   // ---------- movimiento: palabra que rota, cuenta regresiva, contadores ----------
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -696,6 +720,8 @@
   if (!db().sedes[S.sede]) S.sede = 'moquegua';
   if (S.phone) $('#cardForm').phone.value = S.phone;
   renderAll();
+  if (S.phone) M.loadCustomer(S.phone);
+  if (M.online) M.ready.then(() => { if (M.status() === 'error') toast('Sin conexión: mostrando el catálogo guardado'); });
   $$('[data-count]').forEach(countUp);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawWheel);
 })();

@@ -18,10 +18,12 @@
   <form class="card form login__box" id="loginForm">
     <img src="img/logo.jpg" alt="" class="login__logo">
     <h1>Panel MQG</h1>
-    <label>PIN de acceso<input type="password" name="pin" autocomplete="current-password" required></label>
+    <label data-online>Correo<input type="email" name="email" autocomplete="username"></label>
+    <label data-online>Contraseña<input type="password" name="password" autocomplete="current-password"></label>
+    <label data-local>PIN de acceso<input type="password" name="pin" autocomplete="current-password"></label>
     <button class="btn btn--gold btn--block">Entrar</button>
     <p class="form__msg err" id="loginMsg"></p>
-    <p class="fine">PIN inicial: <b>mqg2026</b>. Cámbialo en Configuración.</p>
+    <p class="fine" data-local>Modo demo: los datos se guardan solo en este navegador.</p>
   </form>
 </div>
 
@@ -50,6 +52,8 @@
 <div class="modal" id="modal" role="dialog" aria-modal="true" hidden><div class="modal__box narrow" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
 <script src="js/data.js"></script>
 <script src="js/store.js"></script>
 <script src="js/admin.js"></script>

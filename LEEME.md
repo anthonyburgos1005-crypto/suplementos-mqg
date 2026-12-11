@@ -1,30 +1,46 @@
 # Suplementos MQG: sitio web
 
-## Cómo abrirlo
-- **Tienda:** abre `index.html` con doble clic (Chrome o Edge).
-- **Panel:** abre `admin.html`. El PIN inicial es `mqg2026` y se cambia en *Configuración*.
+- **Tienda:** https://anthonyburgos1005-crypto.github.io/suplementos-mqg/
+- **Panel:** https://anthonyburgos1005-crypto.github.io/suplementos-mqg/admin.html
+- **Pedidos por WhatsApp:** +51 916 927 604 (se cambia en *Panel → Sedes*)
 
-## Qué completar antes de publicar
-1. **Sedes** (Panel → Sedes): dirección, horario, número de WhatsApp, enlace de Google Maps y foto de portada de Moquegua y de Ilo. Ahora tienen datos provisionales (`51900000000`).
-2. **Promociones y regalos:** los productos con promo o regalo son ejemplos. Ajústalos en *Productos y stock* y en *Packs y regalos*.
-3. **Stock:** los números de stock son de ejemplo. Pon los reales de cada sede.
-4. **Tamaños:** revisa los productos marcados como "Bolsa" o "Bolsa XL", que no tenían el peso legible en la foto.
+## Dos modos
+- **Demo** (si `js/config.js` está vacío): todo se guarda en el navegador de cada persona. El panel entra con PIN (`mqg2026`).
+- **En línea** (con Supabase): catálogo, stock, pedidos, premios, tarjeta y sorteo se comparten entre todos los clientes y ambas sedes. El panel entra con correo y contraseña. Los precios y descuentos se vuelven a calcular en el servidor, así que nadie puede cambiar el precio desde su navegador.
+
+## Conectar Supabase (una sola vez)
+1. **Crear el proyecto:** en supabase.com crea un proyecto (región São Paulo). Guarda tú la contraseña de la base; no se usa en la web.
+2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*.
+3. **Crear tu usuario de admin:** *Authentication → Users → Add user → Create new user*, con tu correo y una contraseña, y marca **Auto Confirm User**.
+4. **Darle permiso de admin:** en *SQL Editor* ejecuta (con tu correo):
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'TU_CORREO@gmail.com'
+   on conflict do nothing;
+   ```
+5. **Cerrar registros nuevos:** *Authentication → Sign In / Providers → Allow new users to sign up* → desactivado.
+6. **Conectar la web:** en *Project Settings → API* copia **Project URL** y la clave **anon / publishable** en `js/config.js`. Nunca uses la clave `service_role` / `secret`.
+7. **Cargar el catálogo:** entra al panel con tu correo y presiona **Cargar catálogo inicial**.
+
+## Qué completar
+1. **Sedes** (Panel → Sedes): dirección, horario, Google Maps y portada de Moquegua e Ilo.
+2. **Promociones y regalos:** son ejemplos. Ajústalos en *Productos y stock* y en *Packs y regalos* (ahí también eliges qué promos salen grandes: Destacada, etiqueta y color).
+3. **Stock:** pon los números reales de cada sede.
+4. **Tamaños:** revisa los productos marcados como "Bolsa" o "Bolsa XL".
 
 ## Cómo funciona
-- **Pedidos:** el cliente arma su carrito y confirma. El pedido se guarda y se abre WhatsApp con el detalle hacia la sede elegida.
-- **1ra compra web:** descuento automático (5 %) la primera vez que compra un celular.
-- **Ruleta:** cada pedido habilita un solo giro (código de pedido + celular). El premio queda guardado y se aplica solo en la siguiente compra, una única vez.
-- **Tarjeta MQG:** cada pedido no cancelado suma un sello. La 5ta compra tiene −10 % y la 10ma −15 %. Las ventas en tienda se registran en *Pedidos → + Venta en tienda* para que también sumen.
-- **Sorteo:** se registra un celular por mes. En el panel puedes sortear el ganador y exportar a CSV.
-
-## Importante para producción
-Hoy los datos (pedidos, clientes, premios, sorteos y cambios del panel) se guardan **en el navegador** donde se usan. Funciona para una demostración o para una sola computadora. Para que todos los clientes y ambas sedes compartan la misma información, hay que conectar una base de datos en línea (por ejemplo Supabase o Firebase). Ese cambio se hace en `js/store.js`, en las funciones `load()` y `save()`, y el resto del sitio no cambia. El PIN del panel también debe pasar al servidor.
-
-Mientras tanto, usa **Configuración → Descargar respaldo** con frecuencia.
+- **Pedidos:** el cliente arma su carrito, toca **Pedir por WhatsApp**, completa sus datos y se abre WhatsApp con el detalle (productos, regalos, descuentos, delivery, total y ahorro) listo para enviar.
+- **1ra compra web:** −5 % automático la primera vez que compra un celular.
+- **Ruleta:** cada pedido habilita un solo giro (código de pedido + celular). El premio se aplica solo en la siguiente compra, una única vez.
+- **Tarjeta MQG:** cada pedido no cancelado suma un sello. 5ta compra −10 %, 10ma −15 %. Las ventas en tienda se registran en *Pedidos → + Venta en tienda*.
+- **Sorteo:** un celular por mes. En el panel se sortea el ganador y se exporta a CSV.
+- **Cancelar un pedido** devuelve el stock y el premio usado.
 
 ## Archivos
 - `index.html`, `css/styles.css`, `js/app.js`: tienda
 - `admin.html`, `css/admin.css`, `js/admin.js`: panel
+- `js/config.js`: conexión con Supabase
 - `js/data.js`: catálogo inicial (101 productos de las 99 fotos)
 - `js/store.js`: reglas de precios, ruleta, tarjeta, sorteo y guardado
+- `supabase/01_estructura.sql`: tablas, seguridad y funciones del servidor
 - `img/productos/`: fotos (y `t/` miniaturas)
