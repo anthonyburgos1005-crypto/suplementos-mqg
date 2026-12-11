@@ -1,0 +1,220 @@
+/* Suplementos MQG — datos iniciales.
+   Todo esto se puede editar luego desde el Panel (admin.html).
+   Los precios regulares salen de las fotos del catálogo. */
+window.MQG_DEFAULTS = (function () {
+  const CATS = [
+    { id: 'aisladas',    name: 'Proteínas aisladas',   short: 'Aisladas',   icon: '◆' },
+    { id: 'whey',        name: 'Proteínas Whey',       short: 'Whey',       icon: '●' },
+    { id: 'ganadores',   name: 'Ganadores de peso',    short: 'Ganadores',  icon: '▲' },
+    { id: 'creatinas',   name: 'Creatinas',            short: 'Creatinas',  icon: '■' },
+    { id: 'aminoacidos', name: 'Aminoácidos',          short: 'Aminos',     icon: '✚' },
+    { id: 'quemadores',  name: 'Quemadores de grasa',  short: 'Quemadores', icon: '✦' },
+    { id: 'preentrenos', name: 'Preentrenos',          short: 'Pre',        icon: 'ϟ' },
+    { id: 'salud',       name: 'Salud y bienestar',    short: 'Salud',      icon: '✿' },
+    { id: 'snacks',      name: 'Accesorios y snacks proteicos', short: 'Snacks', icon: '✧' }
+  ];
+
+  // [foto, nombre, marca, categoría, detalle, precio regular]
+  const RAW = [
+    // Proteínas aisladas
+    ['p05', '100% Soy Pro Isolate', 'Universe Nutrition', 'aisladas', '1.5 kg · Vainilla', 79],
+    ['p07', 'ISO-XP 100% Whey Isolate', 'Applied Nutrition', 'aisladas', '1 kg · Choco Peanut', 290],
+    ['p08', 'ISO-XP 100% Whey Isolate', 'Applied Nutrition', 'aisladas', 'Tarro · Strawberry', 490],
+    ['p64', 'Soja Complex', 'Universe Nutrition', 'aisladas', '1.5 kg · Chocolate', 74],
+    ['p65', 'Beef-XP Hydrolysed Beef Protein', 'Applied Nutrition', 'aisladas', '1.8 kg · Blackcurrant', 289],
+    ['p67', 'ISO Gold Whey', 'LevelPro', 'aisladas', '5.5 lb · Vanilla Cream', 335],
+    ['p68', 'One Whey Isolate', 'Innovate Nutrition', 'aisladas', '1.1 kg · Chocolate', 134],
+    ['p69', 'ISO Gold Whey', 'LevelPro', 'aisladas', '2.43 lb · Chocolate Milkshake', 165],
+    ['p70', 'Carnivor Beef Protein Isolate', 'MuscleMeds', 'aisladas', 'Chocolate', 299],
+    ['p71', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Tarro · Chocolate', 134],
+    ['p73', 'ISO Pro Whey', 'ADN', 'aisladas', 'Vainilla', 134],
+    ['p84', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Bolsa XL · Vainilla', 414],
+    ['p85', 'Levro ISO Whey', 'Kevin Levrone', 'aisladas', '2 kg', 329],
+    ['p98', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Bolsa · Vainilla', 269],
+    // Proteínas Whey
+    ['p02', 'Nitro Whey', 'Universe Nutrition', 'whey', 'Bolsa · Vainilla', 184],
+    ['p31', 'Whey Pro', 'Universe Nutrition', 'whey', 'Bolsa', 129],
+    ['p58', 'Whey Gold Pro', 'LevelPro', 'whey', '5.5 lb · Vanilla Cream', 229],
+    ['p60', 'Whey Pro', 'Universe Nutrition', 'whey', 'Tarro · Vainilla', 69],
+    ['p61', 'One Whey Pro', 'Innovate Nutrition', 'whey', '1.1 kg · Cookies', 104],
+    ['p62', 'Whey Gold Pro', 'LevelPro', 'whey', '2.43 lb · Chocolate', 145],
+    ['p63', 'Nitro Whey', 'Universe Nutrition', 'whey', '1.1 kg · Vainilla', 104],
+    ['p66', '100% Whey Pro', 'ADN', 'whey', 'Chocolate', 104],
+    ['p74', 'Whey Pro', 'Universe Nutrition', 'whey', 'Bolsa XL · Chocolate', 179],
+    ['p77', 'Nitro Whey', 'Universe Nutrition', 'whey', 'Bolsa XL · Vainilla', 284],
+    ['p94', 'Syntha-6', 'BSN', 'whey', '5 lb · Vanilla Ice Cream', 299],
+    ['p97', 'Prostar 100% Whey', 'Ultimate Nutrition', 'whey', 'Vanilla Crème', 199],
+    // Ganadores de peso
+    ['p18', 'Serious Mass', 'Optimum Nutrition', 'ganadores', '6 lb · Chocolate', 209],
+    ['p23', 'Mass Pro', 'LevelPro', 'ganadores', '10 lb · Chocolate', 199],
+    ['p26', 'Mass Pro', 'LevelPro', 'ganadores', '15 lb · Vanilla Cream', 249],
+    ['p24', 'Mutant Mass', 'Mutant', 'ganadores', '15 lb · Triple Chocolate', 369],
+    ['p25', 'Mutant Mass', 'Mutant', 'ganadores', '5 lb · Vanilla Ice Cream', 185],
+    ['p50', 'BigM', 'Universe Nutrition', 'ganadores', 'Bolsa XL · Vainilla', 164],
+    ['p51', 'BigM', 'Universe Nutrition', 'ganadores', 'Bolsa · Chocolate', 114],
+    ['p55', 'BigM', 'Universe Nutrition', 'ganadores', '2 kg · Vainilla', 94],
+    ['p52', 'Carnivor Mass', 'MuscleMeds', 'ganadores', 'Chocolate Fudge', 289],
+    ['p54', 'Pro Mass XL', 'ADN', 'ganadores', 'Chocolate', 94],
+    ['p59', 'One Mass', 'ADN', 'ganadores', '2 kg · Chocolate', 94],
+    ['p27', 'Rice Cream Muscle', 'Bluehealth Nutrition', 'ganadores', 'Bolsa grande · Cookies', 125],
+    ['p28', 'Rice Cream Muscle', 'Bluehealth Nutrition', 'ganadores', '1.2 kg · Vainilla', 85],
+    ['p56', 'Pure Rice Cream', 'Universe Nutrition', 'ganadores', '2.5 kg · Manzana', 125],
+    ['p57', 'Pure Rice Cream', 'Universe Nutrition', 'ganadores', '1.2 kg · Chocolate', 84],
+    // Creatinas
+    ['p01', 'Crea One Creatine Monohydrate', 'Innovate Nutrition', 'creatinas', '500 g', 110],
+    ['p03', 'Creatine Monohydrate Essentials', 'Dragon Pharma', 'creatinas', '300 g · 60 serv.', 115],
+    ['p06', '100% Creatine', 'ADN', 'creatinas', 'Sin sabor', 120],
+    ['p13', 'Creatine XS', 'Ronnie Coleman', 'creatinas', '120 serv.', 99],
+    ['p14', 'CreaKong', 'CreaKong', 'creatinas', '1 kg', 210],
+    ['p16', 'The Creatine', 'DY Nutrition', 'creatinas', '300 g', 99],
+    ['p17', 'Creatine Monohydrate', 'Dragon Pharma', 'creatinas', '1 kg', 235],
+    ['p19', 'Creatine Essential Series', 'Evogen', 'creatinas', '300 g · 60 serv.', 120],
+    ['p20', 'Supreme 100% Creatine', 'SN', 'creatinas', '250 g', 85],
+    ['p21', 'Creatine Micronized', 'Applied Nutrition', 'creatinas', '150 g · Bolsa', 69],
+    ['p22', 'Impact Creatine', 'MyProtein', 'creatinas', 'Bolsa XL', 135],
+    ['p39', 'Creatine Micronized', 'LevelPro', 'creatinas', '100 serv.', 85],
+    ['p40', '100% Creatine', 'Universe Nutrition', 'creatinas', '150 g', 65],
+    ['p41', 'Impact Creatine', 'MyProtein', 'creatinas', 'Bolsa', 99],
+    ['p43', 'Creatine Monohydrate', 'Ultimate Nutrition', 'creatinas', '1000 g', 235],
+    ['p44', 'Creatine Monohydrate', 'Ultimate Nutrition', 'creatinas', '300 g', 115],
+    ['p45', 'Creatine Monohydrate', 'Ultimate Nutrition', 'creatinas', '120 g', 69],
+    ['p46', 'Creatine Monohydrate', 'Insane Labz', 'creatinas', '60 serv.', 115],
+    ['p47', 'Creatine', 'Reboot Nutrition', 'creatinas', '300 g · 60 serv.', 115],
+    ['p48', 'Micronized Creatine', 'Optimum Nutrition', 'creatinas', '300 g', 140],
+    ['p49', 'Creatine Micronized', 'Applied Nutrition', 'creatinas', '250 g', 95],
+    ['p53', 'Creatine Micronized', 'Applied Nutrition', 'creatinas', '500 g', 139],
+    ['p78', 'Supreme 100% Creatine', 'SN', 'creatinas', '500 g', 125],
+    ['p79', 'Creatine Micronized', 'LevelPro', 'creatinas', '200 serv.', 125],
+    ['p80', 'Creatine Monohydrate (Creapure)', 'Dymatize', 'creatinas', 'Sin sabor', 140],
+    ['p82', 'Creatine Micronized', 'Applied Nutrition', 'creatinas', '1 kg · 200 serv.', 199],
+    ['p96', '100% Creatine', 'Universe Nutrition', 'creatinas', '300 g', 120],
+    ['p99', 'Creatine Monohydrate', 'Nutrex', 'creatinas', '300 g · 60 serv.', 110],
+    // Aminoácidos
+    ['p10', 'EAA Xpress', 'Scitec Nutrition', 'aminoacidos', 'Peach Ice Tea', 129],
+    ['p12', 'Citrulline Malate', 'Primaforce', 'aminoacidos', '200 g', 99],
+    ['p15', 'Amino BCAA + EAA', 'Reborn', 'aminoacidos', '50 serv. · Pineapple Orange', 110],
+    ['p32', 'Pro BCAA 6000 + Glutamina', 'Universe Nutrition', 'aminoacidos', 'Tarro grande · Naranja', 149],
+    ['p34', 'BCAA 8.0', 'LevelPro', 'aminoacidos', '60 serv. · Fruit Punch', 120],
+    ['p37', 'Beta-Alanine', 'Primaforce', 'aminoacidos', '200 g', 99],
+    ['p72', 'Pro BCAA 6000', 'Universe Nutrition', 'aminoacidos', '500 g · Fruit Punch', 99],
+    // Quemadores
+    ['p33', 'X-B Bebida con L-Carnitina', 'Universe Nutrition', 'quemadores', 'Pack x5 · 135 ml · Piña', 29],
+    ['p75', 'Lipo-6 Black Ultra Concentrate', 'Nutrex', 'quemadores', '60 caps', 139],
+    ['p86', 'Lipodrene Hardcore', 'Hi-Tech Pharmaceuticals', 'quemadores', '90 tabs', 189],
+    ['p87', 'Black Spider 25', 'Cloma Pharma', 'quemadores', '100 caps', 180],
+    ['p88', 'Lipo-6 Hardcore', 'Nutrex', 'quemadores', '60 caps', 159],
+    // Preentrenos
+    ['p35', 'One Pre NOX', 'Innovate Nutrition', 'preentrenos', '500 g · 50 serv.', 89],
+    ['p36', 'NOX-UP Intenze', 'Universe Nutrition', 'preentrenos', '500 g · Fruit Punch', 89],
+    ['p83', 'NOX-UP Intenze', 'Universe Nutrition', 'preentrenos', '1 kg · Fruit Punch', 135],
+    ['p38', 'Psychotic', 'Insane Labz', 'preentrenos', '35 serv. · Strawberry Lemonade', 175],
+    ['p89', 'Psychotic SAW', 'Insane Labz', 'preentrenos', 'Watermelon', 189],
+    ['p42', 'EVP AQ', 'Evogen', 'preentrenos', '473 ml · Juicy Grape', 169],
+    ['p76', 'Joker Extreme Pre-Workout', '', 'preentrenos', '300 g · Mango', 175],
+    ['p92', 'Maniac Extreme Pre-Workout', '', 'preentrenos', '300 g · Watermelon', 175],
+    ['p93', 'ABE All Black Everything', 'Applied Nutrition', 'preentrenos', '30 serv.', 150],
+    // Salud y bienestar
+    ['p04', 'Omega-3 Fish Oil', 'Universe Nutrition', 'salud', '1000 mg · 60 softgels', 100],
+    ['p09', 'Omega 3', 'Ultimate Nutrition', 'salud', '1000 mg · 90 softgels', 110],
+    ['p81', 'Triple Omega 3', 'Herbalmax', 'salud', '1400 mg · 100 softgels', 99],
+    ['p29', 'Collagen Pro', 'Universe Nutrition', 'salud', 'Colágeno hidrolizado · Fruit Punch', 99],
+    ['p30', 'Multi Pro', 'LevelPro', 'salud', 'Multivitamínico · 90 tabs', 99],
+    ['p90', 'Testrol Original', 'GAT Sport', 'salud', '60 tabs', 160],
+    ['p91', 'Tribulus', 'GAT Sport', 'salud', '90 caps', 130],
+    ['p95', 'Mens Multi + Test', 'GAT Sport', 'salud', '60 tabs', 140],
+    // Accesorios y snacks
+    ['p11a', 'Warrior Raw Protein Flapjack', 'Warrior', 'snacks', 'Red Velvet · por unidad', 12],
+    ['p11b', 'Warrior Crunch', 'Warrior', 'snacks', 'Cookie Dough · por unidad', 15],
+    ['p11c', 'Protein Brownie', 'MyProtein', 'snacks', 'White Choc Chip · por unidad', 15]
+  ];
+
+  // Promos y regalos de ejemplo (editables en el panel)
+  const PROMO = { p68: 119, p58: 209, p24: 339, p17: 215, p93: 135, p75: 125, p84: 379, p63: 95 };
+  const GIFT = {
+    p24: 'Shaker MQG', p26: 'Shaker MQG', p58: 'Shaker MQG', p67: 'Shaker MQG', p84: 'Shaker MQG',
+    p85: 'Shaker MQG', p94: 'Shaker MQG', p08: 'Shaker MQG', p17: 'Barra Warrior Crunch',
+    p43: 'Barra Warrior Crunch', p82: 'Barra Warrior Crunch', p77: 'Shaker MQG'
+  };
+  const TOP = ['p63', 'p96', 'p68', 'p58', 'p26', 'p75', 'p93', 'p48', 'p18', 'p04'];
+
+  // stock de ejemplo por sede (determinístico)
+  function seedStock(i, k) { const n = (i * 37 + k * 11) % 13; return n === 0 ? 0 : n; }
+
+  const products = RAW.map((r, i) => ({
+    id: r[0],
+    img: 'img/productos/' + r[0] + '.jpg',
+    thumb: 'img/productos/t/' + r[0] + '.jpg',
+    name: r[1], brand: r[2], cat: r[3], detail: r[4], price: r[5],
+    promo: PROMO[r[0]] || null,
+    gift: GIFT[r[0]] || '',
+    top: TOP.includes(r[0]),
+    active: true,
+    stock: { moquegua: seedStock(i, 1), ilo: seedStock(i, 2) }
+  }));
+
+  // featured: true → aparece grande en "Promos de la semana". theme: gold | hot | blue | violet
+  const packs = [
+    { id: 'pk-gymrat', name: 'Promo Gym Rat', badge: 'La más pedida', tagline: 'Para los que viven en el gym: whey + creatina + barra', items: ['p63', 'p96', 'p11b'], price: 199, gift: 'Shaker MQG', active: true, featured: true, theme: 'gold' },
+    { id: 'pk-maceta', name: 'Promo Maceta', badge: 'Volumen', tagline: 'Ganador 15 lb + creatina + BCAA para crecer sin miedo', items: ['p26', 'p79', 'p72'], price: 399, gift: 'Shaker MQG + Barra Warrior Raw', active: true, featured: true, theme: 'hot' },
+    { id: 'pk-lucete', name: 'Promo Lúcete', badge: 'Definición', tagline: 'Isolate + quemador + omega 3 para lucirte este verano', items: ['p71', 'p75', 'p81'], price: 319, gift: 'Barra Warrior Crunch', active: true, featured: true, theme: 'blue' },
+    { id: 'pk-fiera', name: 'Promo Fiera', badge: 'Pre-entreno', tagline: 'Pre de alto estímulo + citrulina para entrenar como fiera', items: ['p38', 'p12'], price: 235, gift: 'Shaker MQG', active: true, featured: true, theme: 'violet' },
+    { id: 'pk-volumen', name: 'Pack Volumen', tagline: 'Para subir de peso de verdad', items: ['p26', 'p79'], price: 335, gift: 'Shaker MQG', active: true },
+    { id: 'pk-definicion', name: 'Pack Definición', tagline: 'Proteína limpia + quemador', items: ['p71', 'p75'], price: 245, gift: 'Barra Warrior Crunch', active: true },
+    { id: 'pk-inicio', name: 'Pack Primer Paso', tagline: 'Ideal si recién empiezas', items: ['p60', 'p40'], price: 119, gift: 'Barra Warrior Raw', active: true },
+    { id: 'pk-salud', name: 'Pack Bienestar', tagline: 'Omega 3 + multi + colágeno', items: ['p04', 'p30', 'p29'], price: 265, gift: 'Protein Brownie', active: true }
+  ];
+
+  // los productos de los packs arrancan con stock en ambas sedes
+  packs.forEach((pk) => pk.items.forEach((id) => {
+    const p = products.find((x) => x.id === id);
+    if (p) { p.stock.moquegua = Math.max(p.stock.moquegua, 6); p.stock.ilo = Math.max(p.stock.ilo, 4); }
+  }));
+
+  const sedes = {
+    moquegua: {
+      name: 'Moquegua', title: 'Sede Moquegua',
+      address: 'Dirección por confirmar — edítala en el Panel',
+      hours: 'Lun a Sáb 9:00 a.m. – 9:00 p.m. · Dom 10:00 a.m. – 2:00 p.m.',
+      whatsapp: '51900000000',
+      maps: 'https://maps.google.com/?q=Moquegua+Peru',
+      cover: 'img/productos/p67.jpg',
+      deliveryFee: 0,
+      deliveryNote: 'Delivery GRATIS en Moquegua'
+    },
+    ilo: {
+      name: 'Ilo', title: 'Sede Ilo',
+      address: 'Dirección por confirmar — edítala en el Panel',
+      hours: 'Lun a Sáb 9:00 a.m. – 9:00 p.m. · Dom 10:00 a.m. – 2:00 p.m.',
+      whatsapp: '51900000001',
+      maps: 'https://maps.google.com/?q=Ilo+Peru',
+      cover: 'img/productos/p24.jpg',
+      deliveryFee: 5,
+      deliveryNote: 'Delivery en Ilo por S/ 5'
+    }
+  };
+
+  const prizes = [
+    { id: 'z1', label: '5% OFF', type: 'pct', value: 5, weight: 26, color: '#FFC21A' },
+    { id: 'z2', label: 'Barra proteica', type: 'gift', value: 'Barra Warrior Raw', weight: 18, color: '#1B1B1F' },
+    { id: 'z3', label: '10% OFF', type: 'pct', value: 10, weight: 12, color: '#2D6BFF' },
+    { id: 'z4', label: 'S/ 10 OFF', type: 'amt', value: 10, weight: 14, color: '#1B1B1F' },
+    { id: 'z5', label: 'Shaker MQG', type: 'gift', value: 'Shaker MQG', weight: 10, color: '#FF4D2E' },
+    { id: 'z6', label: '7% OFF', type: 'pct', value: 7, weight: 12, color: '#1B1B1F' },
+    { id: 'z7', label: 'Delivery gratis', type: 'ship', value: 0, weight: 6, color: '#FFC21A' },
+    { id: 'z8', label: '15% OFF', type: 'pct', value: 15, weight: 2, color: '#1B1B1F' }
+  ];
+
+  const settings = {
+    firstPct: 5,            // % extra en la 1ra compra por la web
+    giftThreshold: 250,     // compra mínima para regalo por monto
+    thresholdGift: 'Shaker MQG',
+    loyalty5: 10,           // % en la 5ta compra
+    loyalty10: 15,          // % en la 10ma compra
+    instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',
+    adminPin: 'mqg2026',
+    raffleMonth: new Date().toISOString().slice(0, 7),
+    rafflePrize: 'Un Pack Fuerza Total + Shaker MQG'
+  };
+
+  return { CATS, products, packs, sedes, prizes, settings };
+})();

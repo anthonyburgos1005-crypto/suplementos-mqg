@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Suplementos MQG · Moquegua e Ilo</title>
+  <meta name="description" content="Suplementos MQG: proteínas, creatinas, ganadores, preentrenos y más en Moquegua e Ilo. Delivery gratis en Moquegua.">
+  <meta name="theme-color" content="#0A0A0B">
+  <link rel="icon" href="img/logo.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<div class="ticker" aria-label="Novedades">
+  <div class="ticker__track" id="ticker"></div>
+</div>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a href="#inicio" class="brand" aria-label="Suplementos MQG, inicio">
+      <img src="img/logo.jpg" alt="" class="brand__logo">
+      <span class="brand__txt">SUPLEMENTOS<b>MQG</b></span>
+    </a>
+    <nav class="nav__links" aria-label="Secciones">
+      <a href="#catalogo">Catálogo</a>
+      <a href="#packs">Packs</a>
+      <a href="#ruleta">Ruleta</a>
+      <a href="#tarjeta">Tarjeta MQG</a>
+      <a href="#sorteo">Sorteo</a>
+      <a href="#sedes">Sedes</a>
+    </nav>
+    <div class="nav__right">
+      <div class="sede-switch" role="radiogroup" aria-label="Elige tu sede">
+        <button role="radio" data-sede="moquegua">Moquegua</button>
+        <button role="radio" data-sede="ilo">Ilo</button>
+      </div>
+      <a class="icon-btn" id="igTop" target="_blank" rel="noopener" aria-label="Instagram">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+      </a>
+      <button class="cart-btn" id="cartBtn" aria-label="Abrir carrito">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>
+        <span class="cart-btn__n" id="cartCount">0</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="inicio">
+    <div class="wrap hero__in">
+      <div class="hero__copy">
+        <p class="eyebrow"><span class="dot"></span> Moquegua · Ilo</p>
+        <h1 class="hero__title">Modo<br><span class="rot" id="rot" aria-live="off"><span class="rot__w">maceta</span></span><br>activado.</h1>
+        <p class="hero__sub">Proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web, paga como quieras y lúcete.</p>
+        <div class="hero__cta">
+          <a href="#packs" class="btn btn--gold">Ver promos 🔥</a>
+          <a href="#catalogo" class="btn btn--ghost">Catálogo completo</a>
+        </div>
+        <ul class="hero__stats">
+          <li><b data-count id="statProducts">101</b><span>productos</span></li>
+          <li><b data-count>2</b><span>sedes</span></li>
+          <li><b>S/ 0</b><span>delivery en Moquegua</span></li>
+        </ul>
+      </div>
+      <div class="hero__art" aria-hidden="true">
+        <div class="hero__glow"></div>
+        <div class="hero__slides" id="heroSlides">
+          <img class="is-on" src="img/productos/p68.jpg" alt="">
+          <img src="img/productos/p67.jpg" alt="">
+          <img src="img/productos/p93.jpg" alt="">
+          <img src="img/productos/p24.jpg" alt="">
+        </div>
+        <div class="hero__badge"><span>1ra compra web</span><b id="heroFirst">−5%</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PERKS -->
+  <section class="perks wrap" aria-label="Beneficios">
+    <a href="#ruleta" class="perk"><span class="perk__i">⟳</span><div><b>Ruleta de premios</b><small>1 giro por cada compra</small></div></a>
+    <a href="#tarjeta" class="perk"><span class="perk__i">★</span><div><b>Tarjeta MQG</b><small>5ta compra −10% · 10ma −15%</small></div></a>
+    <a href="#sorteo" class="perk"><span class="perk__i">🎁</span><div><b>Sorteo mensual</b><small>Regístrate gratis</small></div></a>
+    <a href="#delivery" class="perk"><span class="perk__i">⚡</span><div><b>Delivery rápido</b><small>Pago contra entrega</small></div></a>
+  </section>
+
+  <!-- BANDA -->
+  <div class="mega" aria-hidden="true"><div class="mega__track"><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i></div></div>
+
+  <!-- PROMOS -->
+  <section class="section" id="packs">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="kicker">Promos de la semana</p>
+          <h2 class="sec-title">Promos que<br>pegan duro</h2>
+        </div>
+        <div class="countdown" aria-label="Tiempo restante de las promos">
+          <span class="countdown__l">Terminan en</span>
+          <div class="countdown__n" id="countdown"><b>0</b><small>d</small><b>00</b><small>h</small><b>00</b><small>m</small><b>00</b><small>s</small></div>
+        </div>
+      </div>
+      <div class="bento" id="promoBento"></div>
+      <h3 class="sub-title">Más packs</h3>
+      <div class="packs" id="packsGrid"></div>
+      <div class="gift-rules" id="giftRules"></div>
+    </div>
+  </section>
+
+  <!-- CATÁLOGO -->
+  <section class="section section--alt" id="catalogo">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="kicker">Catálogo</p>
+          <h2 class="sec-title">Elige tu arma</h2>
+        </div>
+        <div class="tools">
+          <label class="search">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" type="search" placeholder="Busca: creatina, whey, ON…" autocomplete="off">
+          </label>
+          <select id="sort" aria-label="Ordenar">
+            <option value="top">Destacados</option>
+            <option value="asc">Precio: menor a mayor</option>
+            <option value="desc">Precio: mayor a menor</option>
+            <option value="promo">En promoción</option>
+            <option value="az">Nombre A–Z</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="tablist" aria-label="Categorías"></div>
+      <p class="result-meta" id="resultMeta"></p>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <!-- RULETA -->
+  <section class="section" id="ruleta">
+    <div class="wrap roulette">
+      <div class="roulette__wheel">
+        <div class="wheel-wrap">
+          <div class="wheel-pointer" aria-hidden="true"></div>
+          <canvas id="wheel" width="560" height="560" aria-label="Ruleta de premios"></canvas>
+          <button class="wheel-hub" id="spinBtn" disabled>GIRAR</button>
+        </div>
+      </div>
+      <div class="roulette__copy">
+        <p class="kicker">Ruleta MQG</p>
+        <h2 class="sec-title">Cada compra,<br>un giro.</h2>
+        <ol class="steps">
+          <li>Haz tu pedido en la web.</li>
+          <li>Ingresa tu código de pedido y tu celular.</li>
+          <li>Gira y gana: el premio queda guardado y se aplica <b>solo</b> en tu siguiente compra con ese celular.</li>
+        </ol>
+        <form class="card form" id="spinForm" autocomplete="off">
+          <div class="row2">
+            <label>Código de pedido<input name="order" placeholder="MQG-XXXXX" required></label>
+            <label>Celular<input name="phone" inputmode="numeric" placeholder="9XX XXX XXX" required></label>
+          </div>
+          <button class="btn btn--gold btn--block" type="submit">Validar mi giro</button>
+          <p class="form__msg" id="spinMsg" role="status"></p>
+        </form>
+        <p class="fine">Un solo giro por compra. Cada premio se canjea una única vez.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TARJETA -->
+  <section class="section section--alt" id="tarjeta">
+    <div class="wrap loyalty">
+      <div class="loyalty__copy">
+        <p class="kicker">Fidelización</p>
+        <h2 class="sec-title">Tarjeta MQG</h2>
+        <p class="lead">Cada compra suma un sello. En tu <b>5ta compra</b> tienes <b id="l5">10%</b> de descuento y en la <b>10ma</b>, <b id="l10">15%</b>. Se aplica solo en el carrito.</p>
+        <form class="card form" id="cardForm" autocomplete="off">
+          <label>Tu celular<input name="phone" inputmode="numeric" placeholder="9XX XXX XXX" required></label>
+          <button class="btn btn--gold btn--block" type="submit">Ver mi tarjeta</button>
+        </form>
+      </div>
+      <div class="stampcard" id="stampcard">
+        <div class="stampcard__top">
+          <img src="img/logo.jpg" alt="">
+          <div><b>TARJETA MQG</b><small id="cardOwner">Ingresa tu celular para ver tu progreso</small></div>
+        </div>
+        <div class="stamps" id="stamps"></div>
+        <div class="progress"><span id="cardBar"></span></div>
+        <p class="stampcard__msg" id="cardMsg">Tu próxima compra suma un sello.</p>
+        <div class="rewards" id="cardRewards"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SORTEO -->
+  <section class="section" id="sorteo">
+    <div class="wrap raffle">
+      <div class="raffle__copy">
+        <p class="kicker">Sorteo del mes · <span id="raffleMonth"></span></p>
+        <h2 class="sec-title">Participa gratis</h2>
+        <p class="lead">Este mes sorteamos: <b id="rafflePrize"></b>. Se anuncia en nuestro Instagram.</p>
+        <a class="btn btn--ghost" id="igRaffle" target="_blank" rel="noopener">Síguenos en Instagram</a>
+      </div>
+      <form class="card form" id="raffleForm" autocomplete="off">
+        <div class="row2">
+          <label>Nombre<input name="nombre" required maxlength="40"></label>
+          <label>Apellido<input name="apellido" required maxlength="40"></label>
+        </div>
+        <label>Número de celular<input name="phone" inputmode="numeric" placeholder="9XX XXX XXX" required></label>
+        <fieldset class="seg">
+          <legend>Sede</legend>
+          <label><input type="radio" name="sede" value="moquegua" checked><span>Moquegua</span></label>
+          <label><input type="radio" name="sede" value="ilo"><span>Ilo</span></label>
+        </fieldset>
+        <label class="check"><input type="checkbox" name="ok" required> <span>Acepto que Suplementos MQG me contacte por WhatsApp sobre el sorteo.</span></label>
+        <button class="btn btn--gold btn--block" type="submit">Quiero participar</button>
+        <p class="form__msg" id="raffleMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- DELIVERY Y PAGOS -->
+  <section class="section section--alt" id="delivery">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="kicker">Entrega y pagos</p>
+          <h2 class="sec-title">Te lo llevamos</h2>
+        </div>
+      </div>
+      <div class="deliv">
+        <div class="deliv__card"><span class="tag tag--gold">Moquegua</span><b class="big" id="feeMoq">GRATIS</b><p>Delivery sin costo en la ciudad.</p></div>
+        <div class="deliv__card"><span class="tag">Ilo</span><b class="big" id="feeIlo">S/ 5</b><p>Delivery a todo Ilo.</p></div>
+        <div class="deliv__card"><span class="tag">Recojo</span><b class="big">En tienda</b><p>Pide en la web y recoge en tu sede.</p></div>
+      </div>
+      <div class="pays">
+        <span class="pay pay--yape">Yape</span>
+        <span class="pay pay--plin">Plin</span>
+        <span class="pay">Efectivo</span>
+        <span class="pay">Tarjetas</span>
+        <span class="pay">Transferencia</span>
+        <span class="pay pay--gold">Pago contra entrega</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SEDES -->
+  <section class="section" id="sedes">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="kicker">Nuestras sedes</p>
+          <h2 class="sec-title">Moquegua e Ilo</h2>
+        </div>
+      </div>
+      <div class="sedes" id="sedesGrid"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <div class="brand brand--foot"><img src="img/logo.jpg" alt="" class="brand__logo"><span class="brand__txt">SUPLEMENTOS<b>MQG</b></span></div>
+    <p>Suplementos originales en Moquegua e Ilo.</p>
+    <div class="foot__links">
+      <a id="igFoot" target="_blank" rel="noopener">Instagram</a>
+      <a href="#sedes">Sedes</a>
+      <a href="admin.html" class="muted">Panel</a>
+    </div>
+  </div>
+</footer>
+
+<!-- WhatsApp flotante -->
+<a class="wa-float" id="waFloat" target="_blank" rel="noopener" aria-label="Escríbenos por WhatsApp">
+  <svg viewBox="0 0 32 32" width="28" height="28" fill="currentColor"><path d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3Zm0 23.7a10.7 10.7 0 0 1-5.5-1.5l-.4-.2-3.9 1 1-3.8-.3-.4A10.7 10.7 0 1 1 16 26.7Zm5.9-8c-.3-.2-1.9-1-2.2-1s-.5-.2-.7.2-.8 1-1 1.2-.4.2-.7 0a8.8 8.8 0 0 1-4.4-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6a1.2 1.2 0 0 0-.9.4 3.6 3.6 0 0 0-1.1 2.7 6.3 6.3 0 0 0 1.3 3.3 14.4 14.4 0 0 0 5.5 4.9c2 .9 2.9 1 3.9.8a3.4 3.4 0 0 0 2.2-1.6 2.8 2.8 0 0 0 .2-1.6c-.1-.1-.3-.2-.6-.3Z"/></svg>
+</a>
+
+<!-- CARRITO -->
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-label="Carrito" aria-hidden="true">
+  <div class="drawer__head">
+    <h3>Tu carrito</h3>
+    <button class="x" data-close aria-label="Cerrar">✕</button>
+  </div>
+  <div class="drawer__body" id="cartBody"></div>
+  <div class="drawer__foot" id="cartFoot"></div>
+</aside>
+
+<!-- MODAL genérico -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" hidden>
+  <div class="modal__box" id="modalBox"></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

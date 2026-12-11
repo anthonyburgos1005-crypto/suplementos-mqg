@@ -1,0 +1,701 @@
+/* Suplementos MQG — tienda */
+(function () {
+  const M = window.MQG;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const money = M.money;
+
+  // ---------- estado del visitante ----------
+  const ls = {
+    get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: (k, v) => localStorage.setItem(k, JSON.stringify(v))
+  };
+  const S = {
+    sede: ls.get('mqg_sede', 'moquegua'),
+    cart: ls.get('mqg_cart', []),
+    phone: ls.get('mqg_phone', ''),
+    cat: 'all', q: '', sort: 'top',
+    spin: null, rot: 0, spinning: false
+  };
+  const saveCart = () => ls.set('mqg_cart', S.cart);
+
+  // ---------- helpers ----------
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+  const db = () => M.db;
+  const sedeName = (k) => (db().sedes[k] ? db().sedes[k].name : k);
+  const waLink = (num, text) => 'https://wa.me/' + String(num).replace(/\D/g, '') + (text ? '?text=' + encodeURIComponent(text) : '');
+  const activeProducts = () => db().products.filter((p) => p.active);
+
+  function stockLabel(p) {
+    const n = M.stockOf(p, S.sede);
+    const other = S.sede === 'moquegua' ? 'ilo' : 'moquegua';
+    if (n <= 0) {
+      const o = M.stockOf(p, other);
+      return '<span class="stock stock--out">Agotado en ' + esc(sedeName(S.sede)) + (o > 0 ? ' · hay en ' + esc(sedeName(other)) : '') + '</span>';
+    }
+    if (n <= 3) return '<span class="stock stock--low">Últimas ' + n + ' en ' + esc(sedeName(S.sede)) + '</span>';
+    return '<span class="stock">Disponible en ' + esc(sedeName(S.sede)) + '</span>';
+  }
+
+  // ---------- ticker, enlaces ----------
+  function renderStatic() {
+    const st = db().settings, sd = db().sedes;
+    const items = [
+      'Promo Gym Rat · whey + creatina + barra',
+      'Promo Maceta para el volumen',
+      'Lúcete este verano',
+      'Delivery gratis en Moquegua',
+      'Ilo: delivery ' + (Number(sd.ilo.deliveryFee) ? money(sd.ilo.deliveryFee) : 'gratis'),
+      st.firstPct + '% extra en tu 1ra compra web',
+      'Gira la ruleta en cada compra',
+      '5ta compra −' + st.loyalty5 + '% · 10ma compra −' + st.loyalty10 + '%',
+      'Yape · Plin · Pago contra entrega',
+      'Sorteo mensual: regístrate gratis'
+    ];
+    const html = items.map((t) => '<span>' + esc(t) + '</span>').join('');
+    $('#ticker').innerHTML = html + html;
+    ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = st.instagram; });
+    $('#heroFirst').textContent = '−' + st.firstPct + '%';
+    $('#statProducts').textContent = activeProducts().length;
+    $('#l5').textContent = st.loyalty5 + '%';
+    $('#l10').textContent = st.loyalty10 + '%';
+    $('#feeMoq').textContent = Number(sd.moquegua.deliveryFee) ? money(sd.moquegua.deliveryFee) : 'GRATIS';
+    $('#feeIlo').textContent = Number(sd.ilo.deliveryFee) ? money(sd.ilo.deliveryFee) : 'GRATIS';
+    const [y, m] = st.raffleMonth.split('-');
+    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    $('#raffleMonth').textContent = (months[Number(m) - 1] || '') + ' ' + y;
+    $('#rafflePrize').textContent = st.rafflePrize;
+    $('#waFloat').href = waLink(sd[S.sede].whatsapp, 'Hola Suplementos MQG ' + sd[S.sede].name + ', quiero hacer una consulta.');
+    $$('.sede-switch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sede === S.sede)));
+  }
+
+  // ---------- catálogo ----------
+  function renderChips() {
+    const prods = activeProducts();
+    const chips = [{ id: 'all', name: 'Todo', n: prods.length }].concat(
+      M.CATS.map((c) => ({ id: c.id, name: c.name, n: prods.filter((p) => p.cat === c.id).length }))
+    ).filter((c) => c.n > 0);
+    $('#chips').innerHTML = chips.map((c) =>
+      '<button class="chip" role="tab" data-cat="' + c.id + '" aria-selected="' + (S.cat === c.id) + '">' + esc(c.name) + ' <small>' + c.n + '</small></button>'
+    ).join('');
+  }
+
+  function filtered() {
+    const q = S.q.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    let list = activeProducts().filter((p) => S.cat === 'all' || p.cat === S.cat);
+    if (q) {
+      const catName = (id) => (M.CATS.find((c) => c.id === id) || {}).name || '';
+      list = list.filter((p) => (p.name + ' ' + p.brand + ' ' + p.detail + ' ' + catName(p.cat)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
+    }
+    const u = M.unitPrice;
+    const inStock = (p) => (M.stockOf(p, S.sede) > 0 ? 0 : 1);
+    if (S.sort === 'asc') list.sort((a, b) => u(a) - u(b));
+    else if (S.sort === 'desc') list.sort((a, b) => u(b) - u(a));
+    else if (S.sort === 'az') list.sort((a, b) => a.name.localeCompare(b.name));
+    else if (S.sort === 'promo') list = list.filter((p) => p.promo && p.promo < p.price || p.gift);
+    else list.sort((a, b) => inStock(a) - inStock(b) || (b.top - a.top) || ((b.promo ? 1 : 0) - (a.promo ? 1 : 0)));
+    return list;
+  }
+
+  function cardHTML(p) {
+    const promo = p.promo && p.promo < p.price;
+    const out = M.stockOf(p, S.sede) <= 0;
+    const flags = [];
+    if (promo) flags.push('<span class="flag flag--promo">−' + Math.round((1 - p.promo / p.price) * 100) + '%</span>');
+    if (p.gift) flags.push('<span class="flag flag--gift">+ Regalo</span>');
+    if (p.top && !promo) flags.push('<span class="flag flag--top">Top</span>');
+    return '<article class="pcard reveal" data-id="' + esc(p.id) + '">' +
+      '<div class="pcard__flags">' + flags.join('') + '</div>' +
+      '<button class="pcard__img" data-view="' + esc(p.id) + '" aria-label="Ver ' + esc(p.name) + '"><img loading="lazy" src="' + esc(p.thumb || p.img) + '" alt="' + esc(p.name) + '"></button>' +
+      '<div class="pcard__body">' +
+      (p.brand ? '<span class="pcard__brand">' + esc(p.brand) + '</span>' : '') +
+      '<h3 class="pcard__name">' + esc(p.name) + '</h3>' +
+      '<span class="pcard__detail">' + esc(p.detail) + '</span>' +
+      '<div class="prices"><span class="price">' + money(M.unitPrice(p)) + '</span>' + (promo ? '<span class="price-old">' + money(p.price) + '</span>' : '') + '</div>' +
+      (db().settings.firstPct > 0 ? '<span class="first">1ra compra web: ' + money(M.firstPrice(p)) + '</span>' : '') +
+      stockLabel(p) +
+      '<button class="btn btn--gold btn--sm pcard__add" data-add="' + esc(p.id) + '"' + (out ? ' disabled' : '') + '>' + (out ? 'Agotado' : 'Agregar') + '</button>' +
+      '</div></article>';
+  }
+
+  function renderGrid() {
+    const list = filtered();
+    const cat = M.CATS.find((c) => c.id === S.cat);
+    $('#resultMeta').textContent = list.length + ' producto' + (list.length === 1 ? '' : 's') + (cat ? ' en ' + cat.name : '') + ' · precios y stock de ' + sedeName(S.sede);
+    $('#grid').innerHTML = list.length ? list.map(cardHTML).join('') : '<div class="empty" style="grid-column:1/-1">No encontramos productos con “' + esc(S.q) + '”. Prueba con otra palabra o escríbenos por WhatsApp.</div>';
+    observeReveal();
+  }
+
+  // ---------- packs y regalos ----------
+  function renderPacks() {
+    const all = db().packs.filter((p) => p.active);
+    const featured = all.filter((p) => p.featured);
+    const packs = all.filter((p) => !p.featured);
+    $('#promoBento').innerHTML = featured.map((pk, i) => {
+      const items = pk.items.map(M.product).filter(Boolean);
+      const reg = M.packRegular(pk);
+      const save = reg - pk.price;
+      const pct = reg > 0 ? Math.round(save / reg * 100) : 0;
+      const st = M.packStock(pk, S.sede);
+      return '<article class="promo promo--' + esc(pk.theme || 'gold') + (i === 0 ? ' promo--big' : '') + ' reveal">' +
+        '<div class="promo__top"><span class="promo__badge">' + esc(pk.badge || 'Promo') + '</span>' + (pct > 0 ? '<span class="promo__pct">−' + pct + '%</span>' : '') + '</div>' +
+        '<h3 class="promo__name">' + esc(pk.name) + '</h3>' +
+        '<p class="promo__tag">' + esc(pk.tagline || '') + '</p>' +
+        '<div class="promo__art" aria-hidden="true">' + items.slice(0, 3).map((p, k) => '<img loading="lazy" style="--k:' + k + '" src="' + esc(i === 0 ? p.img : p.thumb) + '" alt="">').join('') + '</div>' +
+        '<ul class="promo__list">' + items.map((p) => '<li>' + esc(p.name) + '</li>').join('') + '</ul>' +
+        (pk.gift ? '<span class="promo__gift">🎁 ' + esc(pk.gift) + '</span>' : '') +
+        '<div class="promo__foot"><div><span class="promo__old">' + money(reg) + '</span><span class="promo__price">' + money(pk.price) + '</span>' +
+        (save > 0 ? '<span class="promo__save">Ahorras ' + money(save) + '</span>' : '') + '</div>' +
+        '<button class="btn btn--dark" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled' : '') + '>' + (st <= 0 ? 'Agotado' : 'Lo quiero') + '</button></div>' +
+        '</article>';
+    }).join('');
+    $('#packsGrid').innerHTML = packs.map((pk) => {
+      const items = pk.items.map(M.product).filter(Boolean);
+      const reg = M.packRegular(pk);
+      const save = reg - pk.price;
+      const st = M.packStock(pk, S.sede);
+      return '<article class="pack reveal">' +
+        '<div class="pack__imgs">' + items.map((p) => '<img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '">').join('') + '</div>' +
+        '<div><h3>' + esc(pk.name) + '</h3><p class="pack__tag">' + esc(pk.tagline || '') + '</p></div>' +
+        '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span class="muted">· ' + esc(p.detail) + '</span></li>').join('') + '</ul>' +
+        (pk.gift ? '<span class="pack__gift">🎁 Regalo: ' + esc(pk.gift) + '</span>' : '') +
+        '<div class="pack__foot"><div><div class="prices" style="padding:0"><span class="price">' + money(pk.price) + '</span><span class="price-old">' + money(reg) + '</span></div>' +
+        (save > 0 ? '<span class="save">Ahorras ' + money(save) + '</span>' : '') + '</div>' +
+        '<button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled' : '') + '>' + (st <= 0 ? 'Agotado en ' + esc(sedeName(S.sede)) : 'Agregar pack') + '</button></div>' +
+        '</article>';
+    }).join('');
+    const st = db().settings;
+    const rules = [];
+    if (st.giftThreshold > 0 && st.thresholdGift) rules.push(['🎁', 'Compra +' + money(st.giftThreshold), 'y llévate ' + st.thresholdGift + ' gratis.']);
+    rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
+    rules.push(['⟳', 'Ruleta en cada compra', 'Descuentos y regalos para tu siguiente pedido.']);
+    $('#giftRules').innerHTML = rules.map((r) => '<div class="gift-rule"><span class="gift-rule__i">' + r[0] + '</span><div><b>' + esc(r[1]) + '</b>' + esc(r[2]) + '</div></div>').join('');
+    observeReveal();
+  }
+
+  // ---------- sedes ----------
+  function renderSedes() {
+    const ic = {
+      pin: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="10" r="2.5"/></svg>',
+      clock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+      truck: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>',
+      wa: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-13.4 7.8L3 21l1.3-4.4A9 9 0 1 1 21 12Z"/></svg>'
+    };
+    $('#sedesGrid').innerHTML = ['moquegua', 'ilo'].map((k) => {
+      const s = db().sedes[k];
+      const fee = Number(s.deliveryFee) ? 'Delivery ' + money(s.deliveryFee) : 'Delivery GRATIS';
+      return '<article class="sede reveal' + (k === S.sede ? ' sede--active' : '') + '">' +
+        '<div class="sede__cover"><img loading="lazy" src="' + esc(s.cover) + '" alt="">' +
+        '<div class="sede__name"><img src="img/logo.jpg" alt=""><div><span class="tag' + (k === S.sede ? ' tag--gold' : '') + '">' + (k === S.sede ? 'Tu sede' : 'Sede') + '</span><h3>' + esc(s.name) + '</h3></div></div></div>' +
+        '<div class="sede__body">' +
+        '<div class="sede__row">' + ic.pin + '<span>' + esc(s.address) + '</span></div>' +
+        '<div class="sede__row">' + ic.clock + '<span>' + esc(s.hours) + '</span></div>' +
+        '<div class="sede__row">' + ic.truck + '<span>' + esc(fee) + ' · Recojo en tienda</span></div>' +
+        '<div class="sede__row">' + ic.wa + '<span>WhatsApp: +' + esc(String(s.whatsapp).replace(/\D/g, '')) + '</span></div>' +
+        '<div class="sede__actions"><a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="' + esc(waLink(s.whatsapp, 'Hola Suplementos MQG ' + s.name + ' 👋')) + '">WhatsApp ' + esc(s.name) + '</a>' +
+        '<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="' + esc(s.maps) + '">Cómo llegar</a>' +
+        (k !== S.sede ? '<button class="btn btn--ghost btn--sm" data-setsede="' + k + '">Comprar aquí</button>' : '') + '</div>' +
+        '</div></article>';
+    }).join('');
+    observeReveal();
+  }
+
+  // ---------- modal ----------
+  function openModal(html, cls) {
+    const m = $('#modal'), box = $('#modalBox');
+    box.className = 'modal__box' + (cls ? ' ' + cls : '');
+    box.innerHTML = '<button class="x" data-close aria-label="Cerrar">✕</button>' + html;
+    m.hidden = false; document.body.style.overflow = 'hidden';
+    const f = box.querySelector('input,button:not(.x)'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 50);
+  }
+  function closeModal() { $('#modal').hidden = true; if (!$('#drawer').classList.contains('open')) document.body.style.overflow = ''; }
+
+  function viewProduct(id) {
+    const p = M.product(id); if (!p) return;
+    const promo = p.promo && p.promo < p.price;
+    const cat = M.CATS.find((c) => c.id === p.cat);
+    const out = M.stockOf(p, S.sede) <= 0;
+    openModal('<div class="pd"><div class="pd__img"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '"></div>' +
+      '<div class="pd__info">' +
+      '<span class="pcard__brand">' + esc((p.brand ? p.brand + ' · ' : '') + (cat ? cat.name : '')) + '</span>' +
+      '<h3>' + esc(p.name) + '</h3><span class="pcard__detail">' + esc(p.detail) + '</span>' +
+      '<div class="pd__pricebox">' +
+      '<div class="row"><span>Precio regular</span><b' + (promo ? ' style="text-decoration:line-through;color:var(--dim)"' : '') + '>' + money(p.price) + '</b></div>' +
+      (promo ? '<div class="row"><span>Precio promocional</span><b style="color:var(--hot)">' + money(p.promo) + '</b></div>' : '') +
+      (db().settings.firstPct > 0 ? '<div class="row row--first"><span>Tu 1ra compra por la web</span><b>' + money(M.firstPrice(p)) + '</b></div>' : '') +
+      '</div>' +
+      (p.gift ? '<span class="pack__gift">🎁 Incluye regalo: ' + esc(p.gift) + '</span>' : '') +
+      '<div class="pd__sedes">' + ['moquegua', 'ilo'].map((k) => { const n = M.stockOf(p, k); return '<div class="pd__sede"><b>' + esc(sedeName(k)) + '</b>' + (n > 0 ? (n <= 3 ? 'Últimas ' + n : 'Disponible') : '<span style="color:var(--hot)">Agotado</span>') + '</div>'; }).join('') + '</div>' +
+      '<button class="btn btn--gold btn--block" data-add="' + esc(p.id) + '" data-closeafter' + (out ? ' disabled' : '') + '>' + (out ? 'Agotado en ' + esc(sedeName(S.sede)) : 'Agregar al carrito · ' + money(M.unitPrice(p))) + '</button>' +
+      '<a class="btn btn--ghost btn--block" target="_blank" rel="noopener" href="' + esc(waLink(db().sedes[S.sede].whatsapp, 'Hola, quiero info de ' + p.name + ' (' + p.detail + ')')) + '">Consultar por WhatsApp</a>' +
+      '</div></div>');
+  }
+
+  // ---------- carrito ----------
+  function cartQty() { return S.cart.reduce((s, c) => s + c.qty, 0); }
+  function addToCart(kind, id) {
+    const found = S.cart.find((c) => c.kind === kind && c.id === id);
+    const max = kind === 'pack' ? M.packStock(M.pack(id), S.sede) : M.stockOf(M.product(id), S.sede);
+    const cur = found ? found.qty : 0;
+    if (cur + 1 > max) { toast('No hay más stock en ' + sedeName(S.sede)); return; }
+    if (found) found.qty++; else S.cart.push({ kind, id, qty: 1 });
+    saveCart(); renderCart();
+    const n = $('#cartCount'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
+    toast('Agregado al carrito ✓');
+  }
+  function setQty(i, d) {
+    const c = S.cart[i]; if (!c) return;
+    const max = c.kind === 'pack' ? M.packStock(M.pack(c.id), S.sede) : M.stockOf(M.product(c.id), S.sede);
+    c.qty += d;
+    if (d > 0 && c.qty > max) { c.qty = Math.max(1, max); toast('Stock máximo en ' + sedeName(S.sede)); }
+    if (c.qty <= 0) S.cart.splice(i, 1);
+    saveCart(); renderCart();
+  }
+
+  const COMPLEMENT = {
+    whey: ['creatinas', 'snacks', 'preentrenos'], aisladas: ['creatinas', 'quemadores', 'snacks'],
+    ganadores: ['creatinas', 'snacks', 'whey'], creatinas: ['whey', 'preentrenos', 'snacks'],
+    aminoacidos: ['preentrenos', 'creatinas', 'snacks'], quemadores: ['aisladas', 'aminoacidos', 'snacks'],
+    preentrenos: ['aminoacidos', 'creatinas', 'snacks'], salud: ['salud', 'whey', 'snacks'],
+    snacks: ['whey', 'creatinas', 'snacks']
+  };
+  function recommendations() {
+    const inCart = new Set();
+    const cats = [];
+    S.cart.forEach((c) => {
+      const ids = c.kind === 'pack' ? (M.pack(c.id) ? M.pack(c.id).items : []) : [c.id];
+      ids.forEach((id) => { inCart.add(id); const p = M.product(id); if (p && !cats.includes(p.cat)) cats.push(p.cat); });
+    });
+    const want = [];
+    cats.forEach((c) => (COMPLEMENT[c] || []).forEach((x) => { if (!want.includes(x)) want.push(x); }));
+    if (!want.length) want.push('whey', 'creatinas', 'snacks');
+    const pool = activeProducts().filter((p) => !inCart.has(p.id) && M.stockOf(p, S.sede) > 0);
+    const out = [];
+    want.forEach((cat) => {
+      if (out.length >= 3) return;
+      const cand = pool.filter((p) => p.cat === cat && !out.includes(p))
+        .sort((a, b) => (b.top - a.top) || ((b.promo ? 1 : 0) - (a.promo ? 1 : 0)) || (M.unitPrice(a) - M.unitPrice(b)));
+      if (cand[0]) out.push(cand[0]);
+    });
+    return out;
+  }
+
+  function renderCart() {
+    $('#cartCount').textContent = cartQty();
+    const body = $('#cartBody'), foot = $('#cartFoot');
+    if (!S.cart.length) {
+      body.innerHTML = '<div class="cart-empty"><b>Tu carrito está vacío</b>Agrega tus suplementos y aquí verás tus descuentos, regalos y ahorro total.</div>' +
+        '<div class="recos"><h4>Lo más pedido</h4><div class="recos__row">' + recommendations().map(recoHTML).join('') + '</div></div>';
+      foot.innerHTML = '<a href="#catalogo" class="btn btn--gold btn--block" data-close>Ir al catálogo</a>';
+      return;
+    }
+    const q = M.quote(S.cart, { sede: S.sede, phone: S.phone, mode: 'delivery' });
+    const st = db().settings;
+    let h = '';
+    h += '<label class="cart-phone"><span>📱</span><input id="cartPhone" inputmode="numeric" maxlength="12" placeholder="Tu celular para aplicar descuentos" value="' + esc(S.phoneDraft != null ? S.phoneDraft : S.phone) + '"></label>';
+    h += q.lines.map((l, i) => {
+      const warn = l.qty > l.stock ? '<div class="line__warn">Solo ' + l.stock + ' en ' + esc(sedeName(S.sede)) + '</div>' : '';
+      return '<div class="line"><img src="' + esc(l.img) + '" alt="">' +
+        '<div><div class="line__name">' + esc(l.name) + '</div><div class="line__meta">' + esc(l.kind === 'pack' ? 'Pack' : l.detail || '') + '</div>' + warn + '</div>' +
+        '<div class="line__right"><span class="line__price">' + money(l.unit * l.qty) + '</span>' +
+        (l.regular > l.unit ? '<span class="line__old">' + money(l.regular * l.qty) + '</span>' : '') +
+        '<div class="qty"><button data-qty="' + i + '" data-d="-1" aria-label="Quitar uno">−</button><span>' + l.qty + '</span><button data-qty="' + i + '" data-d="1" aria-label="Agregar uno">+</button></div></div></div>';
+    }).join('');
+    if (st.giftThreshold > 0 && st.thresholdGift) {
+      const pct = Math.min(100, q.subtotal / st.giftThreshold * 100);
+      h += '<div class="boost"><p>' + (q.toThreshold > 0 ? 'Te faltan <b>' + money(q.toThreshold) + '</b> para llevarte <b>' + esc(st.thresholdGift) + '</b> gratis 🎁' : '¡Listo! Ganaste <b>' + esc(st.thresholdGift) + '</b> 🎉') + '</p><div class="progress"><span style="width:' + pct + '%"></span></div></div>';
+    }
+    if (!q.known) h += '<p class="fine">Ingresa tu celular: si es tu 1ra compra web tienes −' + st.firstPct + '%, y verás tus premios de ruleta y tarjeta MQG.</p>';
+    else if (q.isFirst) h += '<p class="fine" style="color:var(--ok)">¡Bienvenido! Es tu 1ra compra web: −' + st.firstPct + '% aplicado.</p>';
+    else h += '<p class="fine">Compra N° ' + (M.purchases(S.phone) + 1) + ' en tu Tarjeta MQG.</p>';
+    if (q.gifts.length) h += '<div class="gifts"><h4>Tus regalos</h4><ul>' + q.gifts.map((g) => '<li>🎁 ' + esc(g.label) + '<small>' + esc(g.from) + '</small></li>').join('') + '</ul></div>';
+    const recos = recommendations();
+    if (recos.length) h += '<div class="recos"><h4>Complementa tu compra</h4><div class="recos__row">' + recos.map(recoHTML).join('') + '</div></div>';
+    body.innerHTML = h;
+
+    const fee = Number(db().sedes[S.sede].deliveryFee) || 0;
+    let f = '<div class="sum">';
+    f += '<div><span>Precio regular</span><span>' + money(q.regular) + '</span></div>';
+    if (q.promoSavings > 0) f += '<div class="neg"><span>Promociones</span><span>−' + money(q.promoSavings) + '</span></div>';
+    q.discounts.forEach((d) => { f += '<div class="neg"><span>' + esc(d.label) + '</span><span>' + (d.note ? esc(d.note) : '−' + money(d.amount)) + '</span></div>'; });
+    f += '<div><span>Delivery ' + esc(sedeName(S.sede)) + '</span><span>' + (q.deliveryFee ? money(q.deliveryFee) : (fee && q.baseFee ? 'Gratis (premio)' : 'Gratis')) + '</span></div>';
+    f += '<div class="total"><span>Total</span><b>' + money(q.total) + '</b></div></div>';
+    if (q.savings > 0) f += '<div class="savings">Estás ahorrando ' + money(q.savings) + (q.gifts.length ? ' + ' + q.gifts.length + ' regalo' + (q.gifts.length > 1 ? 's' : '') : '') + ' 🔥</div>';
+    f += '<button class="btn btn--gold btn--block" id="checkoutBtn">Finalizar pedido</button>';
+    foot.innerHTML = f;
+  }
+  function recoHTML(p) {
+    return '<div class="reco"><img loading="lazy" src="' + esc(p.thumb) + '" alt=""><div><b>' + esc(p.name) + '</b><span>' + money(M.unitPrice(p)) + '</span></div><button data-add="' + esc(p.id) + '">+ Agregar</button></div>';
+  }
+  function openCart() { $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false'); $('#scrim').hidden = false; document.body.style.overflow = 'hidden'; renderCart(); }
+  function closeCart() { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); $('#scrim').hidden = true; if ($('#modal').hidden) document.body.style.overflow = ''; }
+
+  // ---------- checkout ----------
+  function openCheckout() {
+    const over = M.quote(S.cart, { sede: S.sede }).lines.find((l) => l.qty > l.stock);
+    if (over) { toast('Ajusta las cantidades: ' + over.name + ' tiene ' + over.stock + ' en ' + sedeName(S.sede)); return; }
+    const last = ls.get('mqg_last', {});
+    const pays = ['Yape', 'Plin', 'Efectivo', 'Tarjeta', 'Transferencia', 'Contra entrega'];
+    openModal('<form class="form" id="coForm" autocomplete="on">' +
+      '<h3>Finalizar pedido</h3><p>Tu pedido llega por WhatsApp a la sede elegida para confirmarlo.</p>' +
+      '<div class="row2"><label>Nombre y apellido<input name="name" required maxlength="60" value="' + esc(last.name || '') + '" autocomplete="name"></label>' +
+      '<label>Celular<input name="phone" required inputmode="numeric" maxlength="12" value="' + esc(S.phone) + '" autocomplete="tel"></label></div>' +
+      '<fieldset class="seg"><legend>Sede</legend>' + ['moquegua', 'ilo'].map((k) => '<label><input type="radio" name="sede" value="' + k + '"' + (k === S.sede ? ' checked' : '') + '><span>' + esc(sedeName(k)) + '</span></label>').join('') + '</fieldset>' +
+      '<fieldset class="seg"><legend>Entrega</legend><label><input type="radio" name="mode" value="delivery" checked><span id="coDeliv">Delivery</span></label><label><input type="radio" name="mode" value="recojo"><span>Recojo en tienda</span></label></fieldset>' +
+      '<label id="coAddr">Dirección de entrega<input name="address" maxlength="120" value="' + esc(last.address || '') + '" autocomplete="street-address" placeholder="Calle, número, referencia"></label>' +
+      '<fieldset class="seg"><legend>Método de pago</legend>' + pays.map((p, i) => '<label><input type="radio" name="payment" value="' + p + '"' + (i === 0 ? ' checked' : '') + '><span>' + p + '</span></label>').join('') + '</fieldset>' +
+      '<label>Notas (opcional)<textarea name="notes" maxlength="200" placeholder="Sabor alternativo, hora de entrega…"></textarea></label>' +
+      '<div class="card" id="coSum" style="padding:16px"></div>' +
+      '<p class="form__msg err" id="coMsg" role="alert"></p>' +
+      '<button class="btn btn--gold btn--block" type="submit">Confirmar pedido</button>' +
+      '</form>', 'narrow');
+    const form = $('#coForm');
+    const upd = () => {
+      const fd = new FormData(form);
+      const sede = fd.get('sede'), mode = fd.get('mode');
+      $('#coAddr').hidden = mode !== 'delivery';
+      const fee = Number(db().sedes[sede].deliveryFee) || 0;
+      $('#coDeliv').textContent = 'Delivery ' + (fee ? money(fee) : 'gratis');
+      const q = M.quote(S.cart, { sede, phone: fd.get('phone'), mode });
+      $('#coSum').innerHTML = '<div class="sum">' +
+        '<div><span>' + q.count + ' producto' + (q.count > 1 ? 's' : '') + '</span><span>' + money(q.subtotal) + '</span></div>' +
+        q.discounts.map((d) => '<div class="neg"><span>' + esc(d.label) + '</span><span>' + (d.note ? esc(d.note) : '−' + money(d.amount)) + '</span></div>').join('') +
+        '<div><span>' + (mode === 'recojo' ? 'Recojo en tienda' : 'Delivery') + '</span><span>' + (q.deliveryFee ? money(q.deliveryFee) : 'Gratis') + '</span></div>' +
+        (q.gifts.length ? '<div><span>Regalos</span><span>' + esc(q.gifts.map((g) => g.label).join(', ')) + '</span></div>' : '') +
+        '<div class="total"><span>Total</span><b>' + money(q.total) + '</b></div></div>' +
+        (q.savings > 0 ? '<div class="savings" style="margin-bottom:0">Ahorro total: ' + money(q.savings) + '</div>' : '');
+    };
+    form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const info = { name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''), sede: fd.get('sede'), mode: fd.get('mode'), address: String(fd.get('address') || ''), payment: fd.get('payment'), notes: String(fd.get('notes') || '') };
+      const msg = $('#coMsg');
+      if (info.name.trim().length < 3) { msg.textContent = 'Escribe tu nombre y apellido.'; return; }
+      if (!M.validPhone(info.phone)) { msg.textContent = 'Escribe un celular válido de 9 dígitos (empieza con 9).'; return; }
+      if (info.mode === 'delivery' && info.address.trim().length < 5) { msg.textContent = 'Escribe tu dirección de entrega.'; return; }
+      const over = M.quote(S.cart, { sede: info.sede }).lines.find((l) => l.qty > l.stock);
+      if (over) { msg.textContent = over.name + ': solo hay ' + over.stock + ' en ' + sedeName(info.sede) + '.'; return; }
+      const order = M.placeOrder(S.cart, info);
+      S.phone = M.normPhone(info.phone); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
+      ls.set('mqg_last', { name: info.name, address: info.address });
+      if (info.sede !== S.sede) setSede(info.sede);
+      S.cart = []; saveCart(); renderCart(); closeCart(); renderAll();
+      showConfirmation(order);
+    });
+  }
+
+  function orderText(o) {
+    const L = [];
+    L.push('*Nuevo pedido web · ' + o.id + '*');
+    L.push('Cliente: ' + o.customer.name + ' · ' + o.customer.phone);
+    L.push('Sede: ' + sedeName(o.sede) + ' · ' + (o.mode === 'recojo' ? 'Recojo en tienda' : 'Delivery a: ' + o.address));
+    L.push('Pago: ' + o.payment);
+    L.push('');
+    o.items.forEach((it) => L.push('• ' + it.qty + ' × ' + it.name + (it.detail ? ' (' + it.detail + ')' : '') + ' — ' + money(it.unit * it.qty)));
+    if (o.gifts.length) L.push('🎁 Regalos: ' + o.gifts.join(', '));
+    o.discounts.forEach((d) => L.push('➖ ' + d.label + (d.amount ? ': −' + money(d.amount) : '')));
+    L.push('Delivery: ' + (o.deliveryFee ? money(o.deliveryFee) : 'gratis'));
+    L.push('*Total: ' + money(o.total) + '*');
+    if (o.notes) L.push('Notas: ' + o.notes);
+    return L.join('\n');
+  }
+
+  function showConfirmation(o) {
+    const wa = waLink(db().sedes[o.sede].whatsapp, orderText(o));
+    openModal('<div class="prize"><div class="ok-badge">✓</div><h3 style="font:900 italic 34px/1 var(--display);text-transform:uppercase;margin:0">¡Pedido registrado!</h3>' +
+      '<p style="color:var(--muted)">Tu código de pedido es</p><div class="order-code">' + esc(o.id) + '</div>' +
+      '<p style="color:var(--muted)">Envíalo por WhatsApp a la sede ' + esc(sedeName(o.sede)) + ' para confirmarlo. Total: <b style="color:var(--text)">' + money(o.total) + '</b>' + (o.savings > 0 ? ' · ahorraste ' + money(o.savings) : '') + '</p>' +
+      '<div style="display:grid;gap:10px;margin-top:18px"><a class="btn btn--wa btn--block" target="_blank" rel="noopener" href="' + esc(wa) + '">Enviar pedido por WhatsApp</a>' +
+      '<button class="btn btn--gold btn--block" data-gospin="' + esc(o.id) + '" data-phone="' + esc(o.customer.phone) + '">⟳ Girar la ruleta ahora</button></div>' +
+      '<p class="fine" style="margin-top:14px">Compra N° ' + o.purchaseNumber + ' en tu Tarjeta MQG.</p></div>', 'narrow');
+    burst();
+  }
+
+  // ---------- ruleta ----------
+  const wheel = { canvas: null, ctx: null };
+  function drawWheel() {
+    const c = $('#wheel'); if (!c) return;
+    const ctx = c.getContext('2d');
+    const prizes = db().prizes;
+    const n = prizes.length, W = c.width, r = W / 2;
+    ctx.clearRect(0, 0, W, W);
+    const seg = (Math.PI * 2) / n;
+    prizes.forEach((z, i) => {
+      const a0 = -Math.PI / 2 + i * seg, a1 = a0 + seg;
+      ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r, a0, a1); ctx.closePath();
+      ctx.fillStyle = z.color || (i % 2 ? '#1B1B1F' : '#FFC21A'); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.save(); ctx.translate(r, r); ctx.rotate(a0 + seg / 2);
+      const light = isLight(z.color || '#1B1B1F');
+      ctx.fillStyle = light ? '#111' : '#F5F5F4';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      ctx.font = 'italic 800 ' + (n > 10 ? 18 : 23) + 'px "Kanit", "Arial Black", sans-serif';
+      const words = String(z.label).toUpperCase();
+      wrapText(ctx, words, r - 26, n > 10 ? 150 : 170);
+      ctx.restore();
+    });
+    // anillo de luces
+    for (let i = 0; i < n * 2; i++) {
+      const a = -Math.PI / 2 + i * seg / 2;
+      ctx.beginPath(); ctx.arc(r + Math.cos(a) * (r - 9), r + Math.sin(a) * (r - 9), 4, 0, Math.PI * 2);
+      ctx.fillStyle = i % 2 ? '#fff' : '#FFC21A'; ctx.fill();
+    }
+  }
+  function wrapText(ctx, text, x, maxW) {
+    const words = text.split(' ');
+    const lines = []; let cur = '';
+    words.forEach((w) => { const t = cur ? cur + ' ' + w : w; if (ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+    lines.push(cur);
+    const lh = 26; const y0 = -((lines.length - 1) * lh) / 2;
+    lines.forEach((l, i) => ctx.fillText(l, x, y0 + i * lh));
+  }
+  function isLight(hex) {
+    const h = String(hex).replace('#', ''); if (h.length < 6) return false;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16));
+    return (r * 299 + g * 587 + b * 114) / 1000 > 150;
+  }
+
+  function setSpinReady(order) {
+    S.spin = order;
+    $('#spinBtn').disabled = !order;
+    const msg = $('#spinMsg');
+    if (order) { msg.className = 'form__msg ok'; msg.textContent = '¡Giro habilitado para el pedido ' + order.id + '! Toca GIRAR.'; }
+  }
+  function doSpin() {
+    if (!S.spin || S.spinning) return;
+    const res = M.spin(S.spin.id, S.spin.customer.phone);
+    const msg = $('#spinMsg');
+    if (!res.ok) { msg.className = 'form__msg err'; msg.textContent = res.msg; setSpinReady(null); return; }
+    S.spinning = true; $('#spinBtn').disabled = true;
+    const prizes = db().prizes;
+    const i = prizes.findIndex((z) => z.id === res.prize.id);
+    const seg = 360 / prizes.length;
+    const jitter = (Math.random() - .5) * seg * .6;
+    const target = 360 - (i + .5) * seg + jitter;
+    const base = S.rot - (S.rot % 360);
+    S.rot = base + 360 * 6 + target;
+    const c = $('#wheel');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    c.style.transition = reduce ? 'none' : 'transform 5.2s cubic-bezier(.12,.75,.1,1)';
+    c.style.transform = 'rotate(' + S.rot + 'deg)';
+    setTimeout(() => {
+      S.spinning = false; S.spin = null;
+      msg.className = 'form__msg ok'; msg.textContent = 'Premio guardado para tu próxima compra.';
+      const z = res.prize;
+      const how = z.type === 'pct' ? z.value + '% de descuento' : z.type === 'amt' ? money(z.value) + ' de descuento' : z.type === 'ship' ? 'delivery gratis' : z.value + ' de regalo';
+      openModal('<div class="prize"><p class="kicker">¡Ganaste!</p><div class="prize__big">' + esc(z.label) + '</div>' +
+        '<p style="color:var(--muted)">Tienes <b style="color:var(--text)">' + esc(how) + '</b> en tu siguiente compra con el celular ' + esc(res.reward.phone) + '. Se aplica solo en el carrito, una única vez.</p>' +
+        '<code>' + esc(res.reward.code) + '</code>' +
+        '<div style="margin-top:20px"><a href="#tarjeta" class="btn btn--gold btn--block" data-close data-showcard="' + esc(res.reward.phone) + '">Ver mi Tarjeta MQG</a></div></div>', 'narrow');
+      burst();
+    }, reduce ? 300 : 5300);
+  }
+
+  // ---------- tarjeta ----------
+  function renderCard(phone) {
+    const ph = M.normPhone(phone);
+    const known = M.validPhone(ph);
+    const n = known ? M.purchases(ph) : 0;
+    const inCycle = n % 10;
+    const st = db().settings;
+    const cycleFull = n > 0 && inCycle === 0;
+    const done = cycleFull ? 10 : inCycle;
+    let h = '';
+    for (let i = 1; i <= 10; i++) {
+      const isDone = i <= done;
+      const isReward = i === 5 || i === 10;
+      const isNext = !isDone && i === done + 1;
+      h += '<div class="stamp' + (isDone ? ' stamp--done' : '') + (isReward && !isDone ? ' stamp--reward' : '') + (isNext ? ' stamp--next' : '') + '">' + (isDone ? '✓' : i) +
+        (isReward && !isDone ? '<small>−' + (i === 5 ? st.loyalty5 : st.loyalty10) + '%</small>' : '') + '</div>';
+    }
+    $('#stamps').innerHTML = h;
+    $('#cardBar').style.width = (done * 10) + '%';
+    const name = known ? (M.ordersOf(ph)[0] ? M.ordersOf(ph)[0].customer.name : '') : '';
+    $('#cardOwner').textContent = known ? (name ? name + ' · ' : '') + ph : 'Ingresa tu celular para ver tu progreso';
+    let msg;
+    if (!known) msg = 'Cada compra suma un sello. ¡La 5ta y la 10ma tienen premio!';
+    else if (n === 0) msg = 'Aún no tienes compras. Tu 1ra compra web tiene −' + st.firstPct + '%.';
+    else {
+      const l = M.loyaltyFor(ph);
+      if (l) msg = '🔥 ¡Tu próxima compra es la ' + l.label + '! Tienes −' + l.pct + '% automático.';
+      else { const next = inCycle < 5 ? 5 : 10; const left = next - inCycle; msg = n + ' compra' + (n > 1 ? 's' : '') + ' registrada' + (n > 1 ? 's' : '') + '. Tu −' + (next === 5 ? st.loyalty5 : st.loyalty10) + '% llega en tu ' + next + 'ª compra (faltan ' + left + ').'; }
+    }
+    $('#cardMsg').textContent = msg;
+    const rw = known ? db().rewards.filter((r) => r.phone === ph) : [];
+    $('#cardRewards').innerHTML = rw.slice(0, 4).map((r) => '<div class="reward"><span>⟳ ' + esc(r.prize.label) + ' <code>' + esc(r.code) + '</code></span><b style="color:' + (r.status === 'pendiente' ? 'var(--ok)' : 'var(--dim)') + '">' + (r.status === 'pendiente' ? 'Disponible' : 'Canjeado') + '</b></div>').join('');
+  }
+
+  // ---------- confeti ----------
+  function burst() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = document.createElement('canvas'); c.className = 'confetti';
+    c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+    const ctx = c.getContext('2d');
+    const cols = ['#FFC21A', '#FF9F0A', '#2D6BFF', '#FF4D2E', '#ffffff', '#2BD576'];
+    const parts = Array.from({ length: 140 }, () => ({
+      x: innerWidth / 2, y: innerHeight * .45, vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
+      s: Math.random() * 7 + 4, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[(Math.random() * cols.length) | 0]
+    }));
+    let t = 0;
+    (function frame() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      parts.forEach((p) => { p.vy += .45; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore(); });
+      if (++t < 150) requestAnimationFrame(frame); else c.remove();
+    })();
+  }
+
+  // ---------- reveal ----------
+  let io;
+  function observeReveal() {
+    if (!('IntersectionObserver' in window)) { $$('.reveal').forEach((e) => e.classList.add('in')); return; }
+    io = io || new IntersectionObserver((ents) => ents.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -40px 0px' });
+    $$('.reveal:not(.in)').forEach((e) => io.observe(e));
+  }
+
+  // ---------- sede ----------
+  function setSede(k) {
+    if (!db().sedes[k]) return;
+    S.sede = k; ls.set('mqg_sede', k);
+    renderAll();
+  }
+
+  function renderAll() {
+    renderStatic(); renderChips(); renderGrid(); renderPacks(); renderSedes(); renderCart(); drawWheel();
+    renderCard(S.phone);
+  }
+
+  // ---------- eventos ----------
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('button, a, [data-close]');
+    if (!t) { if (e.target.id === 'modal') closeModal(); return; }
+    if (t.matches('[data-sede]')) setSede(t.dataset.sede);
+    else if (t.matches('[data-setsede]')) { setSede(t.dataset.setsede); toast('Comprando en ' + sedeName(t.dataset.setsede)); }
+    else if (t.matches('[data-cat]')) { S.cat = t.dataset.cat; renderChips(); renderGrid(); }
+    else if (t.matches('[data-view]')) viewProduct(t.dataset.view);
+    else if (t.matches('[data-add]')) { addToCart('product', t.dataset.add); if (t.hasAttribute('data-closeafter')) closeModal(); }
+    else if (t.matches('[data-addpack]')) addToCart('pack', t.dataset.addpack);
+    else if (t.matches('[data-qty]')) setQty(Number(t.dataset.qty), Number(t.dataset.d));
+    else if (t.id === 'cartBtn') openCart();
+    else if (t.id === 'checkoutBtn') openCheckout();
+    else if (t.id === 'spinBtn') doSpin();
+    else if (t.matches('[data-gospin]')) {
+      closeModal();
+      const f = $('#spinForm'); f.order.value = t.dataset.gospin; f.phone.value = t.dataset.phone;
+      const chk = M.spinCheck(t.dataset.gospin, t.dataset.phone);
+      if (chk.ok) setSpinReady(chk.order);
+      $('#ruleta').scrollIntoView({ behavior: 'smooth' });
+    }
+    if (t.matches('[data-showcard]')) { const f = $('#cardForm'); f.phone.value = t.dataset.showcard; renderCard(t.dataset.showcard); }
+    if (t.matches('[data-close]')) { if (!$('#modal').hidden) closeModal(); if ($('#drawer').classList.contains('open') && t.closest('#drawer')) closeCart(); }
+  });
+  $('#scrim').addEventListener('click', closeCart);
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!$('#modal').hidden) closeModal(); else closeCart(); } });
+
+  let qTimer;
+  $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.q = e.target.value; renderGrid(); }, 120); });
+  $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderGrid(); });
+
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'cartPhone') {
+      const v = M.normPhone(e.target.value);
+      S.phoneDraft = e.target.value;
+      const next = M.validPhone(v) ? v : '';
+      if (next !== S.phone) {
+        S.phone = next; ls.set('mqg_phone', next);
+        const pos = e.target.selectionStart; renderCart();
+        const inp = $('#cartPhone'); if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (er) {} }
+        renderCard(S.phone);
+      }
+    }
+  });
+
+  $('#spinForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target; const msg = $('#spinMsg');
+    const chk = M.spinCheck(f.order.value, f.phone.value);
+    if (!chk.ok) { msg.className = 'form__msg err'; msg.textContent = chk.msg; setSpinReady(null); return; }
+    setSpinReady(chk.order);
+  });
+
+  $('#cardForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = e.target.phone.value;
+    if (!M.validPhone(v)) { toast('Escribe un celular válido de 9 dígitos'); return; }
+    S.phone = M.normPhone(v); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
+    renderCard(S.phone); renderCart();
+  });
+
+  $('#raffleForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.target; const msg = $('#raffleMsg');
+    if (!M.validPhone(f.phone.value)) { msg.className = 'form__msg err'; msg.textContent = 'Escribe un celular válido de 9 dígitos.'; return; }
+    const r = M.raffleJoin({ nombre: f.nombre.value, apellido: f.apellido.value, phone: f.phone.value, sede: f.sede.value });
+    msg.className = 'form__msg ' + (r.ok ? 'ok' : 'err');
+    msg.textContent = r.ok ? '¡Listo ' + r.entry.nombre + '! Ya estás participando. Mucha suerte 🍀' : r.msg;
+    if (r.ok) { f.reset(); burst(); }
+  });
+
+  M.onChange(() => renderAll());
+
+  // ---------- movimiento: palabra que rota, cuenta regresiva, contadores ----------
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  (function rotator() {
+    const words = ['maceta', 'gym rat', 'fiera', 'bestia', 'lúcete'];
+    const box = $('#rot'); if (!box || reduceMotion) return;
+    let i = 0;
+    setInterval(() => {
+      i = (i + 1) % words.length;
+      const old = box.querySelector('.rot__w');
+      const nw = document.createElement('span'); nw.className = 'rot__w rot__w--in'; nw.textContent = words[i];
+      old.classList.add('rot__w--out'); box.appendChild(nw);
+      setTimeout(() => old.remove(), 600);
+    }, 2200);
+  })();
+
+  // fotos del hero que se funden una con otra
+  (function heroSlides() {
+    const imgs = $$('#heroSlides img'); if (imgs.length < 2 || reduceMotion) return;
+    let i = 0;
+    setInterval(() => { imgs[i].classList.remove('is-on'); i = (i + 1) % imgs.length; imgs[i].classList.add('is-on'); }, 4200);
+  })();
+
+  // las promos de la semana vencen el domingo a las 23:59
+  function promoEnd() { const d = new Date(); const e = new Date(d); e.setDate(d.getDate() + ((7 - d.getDay()) % 7)); e.setHours(23, 59, 59, 0); return e; }
+  (function countdown() {
+    const el = $('#countdown'); if (!el) return;
+    const pad = (n) => String(n).padStart(2, '0');
+    const tick = () => {
+      let s = Math.max(0, Math.floor((promoEnd() - new Date()) / 1000));
+      const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600; const m = Math.floor(s / 60); s %= 60;
+      el.innerHTML = '<b>' + d + '</b><small>d</small><b>' + pad(h) + '</b><small>h</small><b>' + pad(m) + '</b><small>m</small><b>' + pad(s) + '</b><small>s</small>';
+    };
+    tick(); setInterval(tick, 1000);
+  })();
+
+  function countUp(el) {
+    const target = Number(el.textContent) || 0; if (reduceMotion || target < 3) return;
+    const t0 = performance.now();
+    (function f(t) { const k = Math.min(1, (t - t0) / 1100); el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); })(t0);
+  }
+
+  // brillo que sigue al mouse en las tarjetas de promo
+  document.addEventListener('pointermove', (e) => {
+    const c = e.target.closest && e.target.closest('.promo, .pcard'); if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+    c.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+  });
+
+  // ---------- inicio ----------
+  if (!db().sedes[S.sede]) S.sede = 'moquegua';
+  if (S.phone) $('#cardForm').phone.value = S.phone;
+  renderAll();
+  $$('[data-count]').forEach(countUp);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawWheel);
+})();
