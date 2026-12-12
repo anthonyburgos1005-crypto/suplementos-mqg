@@ -60,7 +60,7 @@
   });
   $('#forgot').addEventListener('click', async () => {
     const f = $('#loginForm'); const msg = $('#loginMsg');
-    if (!/^[^@s]+@[^@s]+.[^@s]+$/.test(f.email.value.trim())) { msg.textContent = 'Escribe primero tu correo arriba y vuelve a presionar aquí.'; f.email.focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.value.trim())) { msg.textContent = 'Escribe primero tu correo arriba y vuelve a presionar aquí.'; f.email.focus(); return; }
     const b = $('#forgot'); b.disabled = true;
     try { await M.sendReset(f.email.value); msg.className = 'form__msg ok'; msg.textContent = 'Listo: revisa tu correo (también Spam) y abre el enlace en este mismo navegador.'; }
     catch (er) { msg.className = 'form__msg err'; msg.textContent = er.message; }
@@ -113,8 +113,8 @@
   views.dash = function () {
     const d = db();
     const valid = d.orders.filter((o) => o.status !== 'cancelado');
-    const today = new Date().toISOString().slice(0, 10);
-    const todayOrders = valid.filter((o) => o.date.slice(0, 10) === today);
+    const today = new Date().toDateString();
+    const todayOrders = valid.filter((o) => new Date(o.date).toDateString() === today);
     const sales = valid.reduce((s, o) => s + o.total, 0);
     const low = d.products.filter((p) => p.active && SEDES.some((k) => M.stockOf(p, k) <= 2));
     const raffleN = d.raffle.filter((r) => r.month === d.settings.raffleMonth).length;
@@ -122,7 +122,7 @@
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
       '<div class="kpis">' +
-      kpi('Ventas web', money(sales), valid.length + ' pedidos') +
+      kpi('Ventas totales', money(sales), valid.length + ' pedidos') +
       kpi('Pedidos de hoy', todayOrders.length, money(todayOrders.reduce((s, o) => s + o.total, 0))) +
       bySede.map((b) => kpi(sedeName(b.k), money(b.s), b.n + ' pedidos')).join('') +
       kpi('Clientes', M.customers().length, 'con al menos 1 pedido') +
@@ -355,7 +355,7 @@
   function rewardsTable(list) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Premio</th><th>Pedido</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((r) => '<tr><td><code>' + esc(r.code) + '</code></td><td class="pname"><b>' + esc(r.name || '') + '</b><small>' + esc(r.phone) + '</small></td><td>' + esc(r.prize.label) + '</td><td>' + esc(r.orderId) + '</td><td>' + fmtDate(r.createdAt) + '</td>' +
-        '<td><span class="pill ' + (r.status === 'pendiente' ? 'pill--ok' : '') + '">' + (r.status === 'pendiente' ? 'Pendiente' : 'Canjeado' + (r.redeemedOrder ? ' · ' + esc(r.redeemedOrder) : '')) + '</span></td>' +
+        '<td><span class="pill ' + (r.status === 'pendiente' ? 'pill--ok' : '') + '">' + (r.status === 'pendiente' ? 'Pendiente' : 'Canjeado' + (r.redeemedOrder ? ' · ' + esc(r.redeemedOrder) : '')) + '</span>' + (r.status !== 'pendiente' && r.redeemedBy ? '<br><small class="muted">por ' + esc(r.redeemedBy) + '</small>' : '') + '</td>' +
         '<td><button class="tbtn" data-rwst="' + esc(r.id) + '">' + (r.status === 'pendiente' ? 'Marcar canjeado' : 'Reactivar') + '</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no se ha girado la ruleta.</td></tr>') +
       '</tbody></table></div>';
   }
@@ -379,7 +379,7 @@
         (compact ? '' : '<td>' + (o.mode === 'recojo' ? 'Recojo' : o.mode === 'tienda' ? 'En tienda' : 'Delivery<br><small class="muted">' + esc(o.address) + '</small>') + '</td><td>' + esc(o.payment) + '</td>' +
           '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + '</ul></td>') +
         '<td class="n"><b>' + money(o.total) + '</b></td>' +
-        '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + o.status + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + Object.keys(STATUS).map((s) => '<option' + (o.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>') + '</td>' +
+        '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + o.status + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + Object.keys(STATUS).map((s) => '<option' + (o.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' + (M.isOwner() && (o.updatedBy || o.createdBy) ? '<br><small class="muted">por ' + esc(o.updatedBy || o.createdBy) + '</small>' : '')) + '</td>' +
         (compact ? '' : '<td><a class="tbtn" style="display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://wa.me/51' + esc(o.customer.phone) + '">WhatsApp</a></td>') + '</tr>').join('')
         : '<tr><td colspan="10" class="empty-row">Aún no hay pedidos.</td></tr>') +
       '</tbody></table></div>';
@@ -644,7 +644,7 @@ f.addEventListener('submit', async (ev) => {
     if (M.recovery) showPw(); else M.adminResume().then((ok) => { if (ok && !M.recovery) enter(); });
     M.onRecovery(showPw);
     // traer pedidos nuevos cada minuto y al volver a la pestaña (si no estás editando)
-    const idle = () => !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
+    const idle = () => ['dash', 'pedidos', 'productos', 'clientes'].includes(tab) && !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
     const refresh = () => { if (M.isAdmin && idle() && document.visibilityState === 'visible') M.adminLoad(true).catch(() => {}); };
     setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);

@@ -356,6 +356,7 @@ select { height: 46px; padding: 0 38px 0 14px; background: var(--surface) url("d
 
 /* ---------- toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 140%); background: var(--text); color: #111; padding: 12px 18px; border-radius: 12px; font-weight: 600; font-size: 14px; z-index: 90; transition: transform .35s var(--ease); box-shadow: var(--shadow); max-width: calc(100% - 40px); }
+.toast:not(.show) { visibility: hidden; }
 .toast.show { transform: translate(-50%, 0); }
 
 /* ---------- reveal ---------- */
