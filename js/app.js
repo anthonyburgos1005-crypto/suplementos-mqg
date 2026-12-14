@@ -20,6 +20,9 @@
   };
   const saveCart = () => ls.set('mqg_cart', S.cart);
 
+  const X = window.MQG_XMAS;       // decoración navideña (js/navidad.js)
+  const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
   // ---------- helpers ----------
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -44,18 +47,19 @@
   // ---------- ticker, enlaces ----------
   function renderStatic() {
     const st = db().settings, sd = db().sedes;
-    const items = [
+    const xmas = X.on();
+    const items = (xmas ? ['Felices fiestas de parte de la familia MQG', 'Regala fuerza esta Navidad'] : []).concat([
       'Promo Gym Rat · whey + creatina + barra',
       'Promo Maceta para el volumen',
       'Lúcete este verano',
       'Delivery gratis en Moquegua',
       'Ilo: delivery ' + (Number(sd.ilo.deliveryFee) ? money(sd.ilo.deliveryFee) : 'gratis'),
       st.firstPct + '% extra en tu 1ra compra web',
-      'Gira la ruleta en cada compra',
+      'Gira la ruleta al recibir tu pedido',
       '5ta compra −' + st.loyalty5 + '% · 10ma compra −' + st.loyalty10 + '%',
       'Yape · Plin · Pago contra entrega',
       'Sorteo mensual: regístrate gratis'
-    ];
+    ]);
     const html = items.map((t) => '<span>' + esc(t) + '</span>').join('');
     $('#ticker').innerHTML = html + html;
     ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = st.instagram; });
@@ -63,11 +67,12 @@
     $('#statProducts').textContent = activeProducts().length;
     $('#l5').textContent = st.loyalty5 + '%';
     $('#l10').textContent = st.loyalty10 + '%';
+    $('#perkCard').textContent = '5ta compra −' + st.loyalty5 + '% · 10ma −' + st.loyalty10 + '%';
+    $$('[data-stampmin]').forEach((e) => { e.textContent = M.stampMin() > 0 ? ' desde ' + money(M.stampMin()) : ''; });
     $('#feeMoq').textContent = Number(sd.moquegua.deliveryFee) ? money(sd.moquegua.deliveryFee) : 'GRATIS';
     $('#feeIlo').textContent = Number(sd.ilo.deliveryFee) ? money(sd.ilo.deliveryFee) : 'GRATIS';
     const [y, m] = st.raffleMonth.split('-');
-    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    $('#raffleMonth').textContent = (months[Number(m) - 1] || '') + ' ' + y;
+    $('#raffleMonth').textContent = (MONTHS[Number(m) - 1] || '') + ' ' + y;
     $('#rafflePrize').textContent = st.rafflePrize;
     $('#waFloat').href = waLink(sd[S.sede].whatsapp, 'Hola Suplementos MQG ' + sd[S.sede].name + ', quiero hacer una consulta.');
     $$('.sede-switch button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sede === S.sede)));
@@ -172,7 +177,7 @@
     const rules = [];
     if (st.giftThreshold > 0 && st.thresholdGift) rules.push(['🎁', 'Compra +' + money(st.giftThreshold), 'y llévate ' + st.thresholdGift + ' gratis.']);
     rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
-    rules.push(['⟳', 'Ruleta en cada compra', 'Descuentos y regalos para tu siguiente pedido.']);
+    rules.push(['⟳', 'Ruleta en cada compra', 'Se activa al recibir tu pedido: descuentos y regalos para el siguiente.']);
     $('#giftRules').innerHTML = rules.map((r) => '<div class="gift-rule"><span class="gift-rule__i">' + r[0] + '</span><div><b>' + esc(r[1]) + '</b>' + esc(r[2]) + '</div></div>').join('');
     observeReveal();
   }
@@ -311,7 +316,9 @@
     }
     if (!q.known) h += '<p class="fine">Ingresa tu celular: si es tu 1ra compra web tienes −' + st.firstPct + '%, y verás tus premios de ruleta y tarjeta MQG.</p>';
     else if (q.isFirst) h += '<p class="fine" style="color:var(--ok)">¡Bienvenido! Es tu 1ra compra web: −' + st.firstPct + '% aplicado.</p>';
-    else h += '<p class="fine">Compra N° ' + (M.purchases(S.phone) + 1) + ' en tu Tarjeta MQG.</p>';
+    else h += '<p class="fine">Tienes ' + M.stamps(S.phone) + ' sello' + (M.stamps(S.phone) === 1 ? '' : 's') + ' en tu Tarjeta MQG.</p>';
+    if (q.known && q.loyaltyMissing > 0) h += '<p class="fine" style="color:var(--gold)">Agrega ' + money(q.loyaltyMissing) + ' más para usar el descuento de tu Tarjeta MQG.</p>';
+    else if (q.toStamp > 0) h += '<p class="fine">Agrega ' + money(q.toStamp) + ' más y esta compra suma un sello.</p>';
     if (q.gifts.length) h += '<div class="gifts"><h4>Tus regalos</h4><ul>' + q.gifts.map((g) => '<li>🎁 ' + esc(g.label) + '<small>' + esc(g.from) + '</small></li>').join('') + '</ul></div>';
     const recos = recommendations();
     if (recos.length) h += '<div class="recos"><h4>Complementa tu compra</h4><div class="recos__row">' + recos.map(recoHTML).join('') + '</div></div>';
@@ -349,6 +356,10 @@
       '<label id="coAddr">Dirección de entrega<input name="address" maxlength="120" value="' + esc(last.address || '') + '" autocomplete="street-address" placeholder="Calle, número, referencia"></label>' +
       '<fieldset class="seg"><legend>Método de pago</legend>' + pays.map((p, i) => '<label><input type="radio" name="payment" value="' + p + '"' + (i === 0 ? ' checked' : '') + '><span>' + p + '</span></label>').join('') + '</fieldset>' +
       '<label>Notas (opcional)<textarea name="notes" maxlength="200" placeholder="Sabor alternativo, hora de entrega…"></textarea></label>' +
+      (ls.get('mqg_prof', false) ? '' : '<details class="opt"><summary>Recibe promos y tu saludo de cumpleaños <small>opcional</small></summary><div class="opt__in">' +
+        '<div class="row2"><label>Cumpleaños<span class="bday"><select name="bd" aria-label="Día"><option value="">Día</option>' + Array.from({ length: 31 }, (_, i) => '<option>' + (i + 1) + '</option>').join('') + '</select><select name="bm" aria-label="Mes"><option value="">Mes</option>' + MONTHS.map((m, i) => '<option value="' + (i + 1) + '">' + m + '</option>').join('') + '</select></span></label>' +
+        '<label>Tu objetivo<select name="goal"><option value="">Elegir…</option><option value="volumen">Ganar volumen</option><option value="definicion">Definir</option><option value="energia">Más energía</option><option value="salud">Salud</option></select></label></div>' +
+        '<label class="check"><input type="checkbox" name="consent"> <span>Acepto que Suplementos MQG guarde estos datos y me escriba por WhatsApp. Puedo pedir que los borren cuando quiera.</span></label></div></details>') +
       '<div class="card" id="coSum" style="padding:16px"></div>' +
       '<p class="form__msg err" id="coMsg" role="alert"></p>' +
       '<button class="btn btn--gold btn--block" type="submit" id="coSubmit">Confirmar y enviar por WhatsApp</button>' +
@@ -376,6 +387,10 @@
       const fd = new FormData(form);
       const info = { name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''), sede: fd.get('sede'), mode: fd.get('mode'), address: String(fd.get('address') || ''), payment: fd.get('payment'), notes: String(fd.get('notes') || '') };
       const msg = $('#coMsg');
+      const bd = Number(fd.get('bd')) || 0, bm = Number(fd.get('bm')) || 0;
+      if ((bd || bm || fd.get('goal')) && !fd.get('consent')) { msg.textContent = 'Marca la casilla de permiso para guardar tu cumpleaños u objetivo, o déjalos vacíos.'; return; }
+      if (!!bd !== !!bm || (bd && bd > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][bm - 1])) { msg.textContent = 'Revisa el día y el mes de tu cumpleaños.'; return; }
+      if (fd.get('consent')) info.profile = { consent: true, birthday: bd ? String(bm).padStart(2, '0') + '-' + String(bd).padStart(2, '0') : '', goal: String(fd.get('goal') || '') };
       if (info.name.trim().length < 3) { msg.textContent = 'Escribe tu nombre y apellido.'; return; }
       if (!M.validPhone(info.phone)) { msg.textContent = 'Escribe un celular válido de 9 dígitos (empieza con 9).'; return; }
       if (info.mode === 'delivery' && info.address.trim().length < 5) { msg.textContent = 'Escribe tu dirección de entrega.'; return; }
@@ -395,7 +410,8 @@
       const waUrl = waLink(db().sedes[order.sede].whatsapp, orderText(order));
       if (waWin) waWin.location.href = waUrl;
       S.phone = M.normPhone(info.phone); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
-      ls.set('mqg_last', { name: info.name, address: info.address });
+      ls.set('mqg_last', { name: info.name, address: info.address }); ls.set('mqg_order', order.id);
+      if (info.profile) ls.set('mqg_prof', true);
       if (info.sede !== S.sede) setSede(info.sede);
       S.cart = []; saveCart(); renderCart(); closeCart(); renderAll();
       showConfirmation(order, !!waWin);
@@ -414,7 +430,7 @@
     o.discounts.forEach((d) => L.push('➖ ' + d.label + (d.amount ? ': −' + money(d.amount) : '')));
     L.push('Delivery: ' + (o.deliveryFee ? money(o.deliveryFee) : 'gratis'));
     L.push('*Total: ' + money(o.total) + '*' + (o.savings > 0 ? ' (ahorro ' + money(o.savings) + ')' : ''));
-    L.push('Compra N° ' + o.purchaseNumber + ' en la Tarjeta MQG');
+    L.push('Compra N° ' + o.purchaseNumber + (o.stamp === false ? '' : ' · suma un sello en la Tarjeta MQG al entregarse'));
     if (o.notes) L.push('Notas: ' + o.notes);
     return L.join('\n');
   }
@@ -425,8 +441,8 @@
       '<p style="color:var(--muted)">Tu código de pedido es</p><div class="order-code">' + esc(o.id) + '</div>' +
       '<p style="color:var(--muted)">' + (opened ? 'Se abrió WhatsApp con tu pedido: solo presiona <b style="color:var(--text)">Enviar</b>. ' : 'Envíalo por WhatsApp para confirmarlo. ') + 'Total: <b style="color:var(--text)">' + money(o.total) + '</b>' + (o.savings > 0 ? ' · ahorraste ' + money(o.savings) : '') + '</p>' +
       '<div style="display:grid;gap:10px;margin-top:18px"><a class="btn btn--wa btn--block" target="_blank" rel="noopener" href="' + esc(wa) + '">' + (opened ? 'Abrir WhatsApp otra vez' : 'Enviar pedido por WhatsApp') + '</a>' +
-      '<button class="btn btn--gold btn--block" data-gospin="' + esc(o.id) + '" data-phone="' + esc(o.customer.phone) + '">⟳ Girar la ruleta ahora</button></div>' +
-      '<p class="fine" style="margin-top:14px">Compra N° ' + o.purchaseNumber + ' en tu Tarjeta MQG.</p></div>', 'narrow');
+      '</div><p class="fine" style="margin-top:14px">Guarda tu código: cuando recibas tu pedido' + (o.stamp === false ? '' : ' sumas tu sello y') + ' podrás girar la ruleta.</p></div>', 'narrow');
+    $('#spinForm').order.value = o.id; $('#spinForm').phone.value = o.customer.phone;
     burst();
   }
 
@@ -435,17 +451,18 @@
   function drawWheel() {
     const c = $('#wheel'); if (!c) return;
     const ctx = c.getContext('2d');
-    const prizes = db().prizes;
+    const prizes = db().prizes, pal = X.on() ? X.wheel(prizes.length) : null;
     const n = prizes.length, W = c.width, r = W / 2;
     ctx.clearRect(0, 0, W, W);
     const seg = (Math.PI * 2) / n;
     prizes.forEach((z, i) => {
       const a0 = -Math.PI / 2 + i * seg, a1 = a0 + seg;
       ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r, a0, a1); ctx.closePath();
-      ctx.fillStyle = z.color || (i % 2 ? '#1B1B1F' : '#FFC21A'); ctx.fill();
+      const col = pal ? pal[i] : z.color || (i % 2 ? '#1B1B1F' : '#FFC21A');
+      ctx.fillStyle = col; ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke();
       ctx.save(); ctx.translate(r, r); ctx.rotate(a0 + seg / 2);
-      const light = isLight(z.color || '#1B1B1F');
+      const light = isLight(col);
       ctx.fillStyle = light ? '#111' : '#F5F5F4';
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.font = 'italic 800 ' + (n > 10 ? 18 : 23) + 'px "Kanit", "Arial Black", sans-serif';
@@ -499,8 +516,14 @@
     c.style.transform = 'rotate(' + S.rot + 'deg)';
     setTimeout(() => {
       S.spinning = false; S.spin = null;
-      msg.className = 'form__msg ok'; msg.textContent = 'Premio guardado para tu próxima compra.';
       const z = res.prize;
+      if (z.type === 'none') {
+        msg.className = 'form__msg'; msg.textContent = 'Este giro no tuvo premio. Con tu próxima compra giras otra vez.';
+        openModal('<div class="prize"><p class="kicker">Esta vez no salió</p><div class="prize__big">' + esc(z.label) + '</div><p style="color:var(--muted)">Con tu próxima compra tienes otro giro.</p>' +
+          '<div style="margin-top:20px"><a href="#catalogo" class="btn btn--gold btn--block" data-close>Ver el catálogo</a></div></div>', 'narrow');
+        return;
+      }
+      msg.className = 'form__msg ok'; msg.textContent = 'Premio guardado para tu próxima compra.';
       const how = z.type === 'pct' ? z.value + '% de descuento' : z.type === 'amt' ? money(z.value) + ' de descuento' : z.type === 'ship' ? 'delivery gratis' : z.value + ' de regalo';
       openModal('<div class="prize"><p class="kicker">¡Ganaste!</p><div class="prize__big">' + esc(z.label) + '</div>' +
         '<p style="color:var(--muted)">Tienes <b style="color:var(--text)">' + esc(how) + '</b> en tu siguiente compra con el celular ' + esc(res.reward.phone) + '. Se aplica solo en el carrito, una única vez.</p>' +
@@ -514,7 +537,7 @@
   function renderCard(phone) {
     const ph = M.normPhone(phone);
     const known = M.validPhone(ph);
-    const n = known ? M.purchases(ph) : 0;
+    const n = known ? M.stamps(ph) : 0, road = known ? M.openStamps(ph) : 0;
     const inCycle = n % 10;
     const st = db().settings;
     const cycleFull = n > 0 && inCycle === 0;
@@ -532,15 +555,18 @@
     const name = known ? (M.ordersOf(ph)[0] ? M.ordersOf(ph)[0].customer.name : '') : '';
     $('#cardOwner').textContent = known ? (name ? name + ' · ' : '') + ph : 'Ingresa tu celular para ver tu progreso';
     let msg;
-    if (!known) msg = 'Cada compra suma un sello. ¡La 5ta y la 10ma tienen premio!';
+    const min = M.stampMin() > 0 ? ' desde ' + money(M.stampMin()) : '';
+    if (!known) msg = 'Cada compra' + min + ' suma un sello al entregarse. ¡La 5ta y la 10ma tienen premio!';
+    else if (n === 0 && M.purchases(ph) > 0) msg = 'Aún no tienes sellos. Sumas el primero cuando recibas tu compra' + min + '.';
     else if (n === 0) msg = 'Aún no tienes compras. Tu 1ra compra web tiene −' + st.firstPct + '%.';
     else {
       const l = M.loyaltyFor(ph);
-      if (l) msg = '🔥 ¡Tu próxima compra es la ' + l.label + '! Tienes −' + l.pct + '% automático.';
-      else { const next = inCycle < 5 ? 5 : 10; const left = next - inCycle; msg = n + ' compra' + (n > 1 ? 's' : '') + ' registrada' + (n > 1 ? 's' : '') + '. Tu −' + (next === 5 ? st.loyalty5 : st.loyalty10) + '% llega en tu ' + next + 'ª compra (faltan ' + left + ').'; }
+      if (l) msg = '🔥 ¡Tu próxima compra es la ' + l.label + '! Tienes −' + l.pct + '% automático' + min + '.';
+      else if (M.loyaltyOpen(ph)) msg = 'Tu descuento de tarjeta ya está aplicado en tu pedido en camino.';
+      else { const next = inCycle < 5 ? 5 : 10; const left = next - inCycle; msg = 'Tienes ' + n + ' sello' + (n > 1 ? 's' : '') + '. Tu −' + (next === 5 ? st.loyalty5 : st.loyalty10) + '% llega en tu ' + next + 'ª compra (faltan ' + left + ').'; }
     }
-    $('#cardMsg').textContent = msg;
-    const rw = known ? db().rewards.filter((r) => r.phone === ph) : [];
+    $('#cardMsg').textContent = msg + (road ? ' ' + road + ' sello' + (road > 1 ? 's' : '') + ' en camino.' : '');
+    const rw = known ? M.rewardsOf(ph) : [];
     $('#cardRewards').innerHTML = rw.slice(0, 4).map((r) => '<div class="reward"><span>⟳ ' + esc(r.prize.label) + ' <code>' + esc(r.code) + '</code></span><b style="color:' + (r.status === 'pendiente' ? 'var(--ok)' : 'var(--dim)') + '">' + (r.status === 'pendiente' ? 'Disponible' : 'Canjeado') + '</b></div>').join('');
   }
 
@@ -550,7 +576,7 @@
     const c = document.createElement('canvas'); c.className = 'confetti';
     c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
     const ctx = c.getContext('2d');
-    const cols = ['#FFC21A', '#FF9F0A', '#2D6BFF', '#FF4D2E', '#ffffff', '#2BD576'];
+    const cols = X.on() ? ['#FFC21A', '#D9252E', '#1E8A57', '#FFF6E0', '#FF9F0A'] : ['#FFC21A', '#FF9F0A', '#2D6BFF', '#FF4D2E', '#ffffff', '#2BD576'];
     const parts = Array.from({ length: 140 }, () => ({
       x: innerWidth / 2, y: innerHeight * .45, vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
       s: Math.random() * 7 + 4, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[(Math.random() * cols.length) | 0]
@@ -579,6 +605,7 @@
   }
 
   function renderAll() {
+    X.apply(db().settings.theme);
     renderStatic(); renderChips(); renderGrid(); renderPacks(); renderSedes(); renderCart(); drawWheel();
     renderCard(S.phone);
   }
@@ -597,12 +624,6 @@
     else if (t.id === 'cartBtn') openCart();
     else if (t.id === 'checkoutBtn') openCheckout();
     else if (t.id === 'spinBtn') doSpin();
-    else if (t.matches('[data-gospin]')) {
-      closeModal();
-      const f = $('#spinForm'); f.order.value = t.dataset.gospin; f.phone.value = t.dataset.phone;
-      M.spinCheck(t.dataset.gospin, t.dataset.phone).then((chk) => { if (chk.ok) setSpinReady(chk.order); });
-      $('#ruleta').scrollIntoView({ behavior: 'smooth' });
-    }
     if (t.matches('[data-showcard]')) { const f = $('#cardForm'); f.phone.value = t.dataset.showcard; renderCard(t.dataset.showcard); }
     if (t.matches('[data-close]')) { if (!$('#modal').hidden) closeModal(); if ($('#drawer').classList.contains('open') && t.closest('#drawer')) closeCart(); }
   });
@@ -670,7 +691,7 @@
   // ---------- movimiento: palabra que rota, cuenta regresiva, contadores ----------
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   (function rotator() {
-    const words = ['maceta', 'gym rat', 'fiera', 'bestia', 'lúcete'];
+    const words = X.on() ? ['navidad', 'maceta', 'fiera', 'bestia', 'lúcete'] : ['maceta', 'gym rat', 'fiera', 'bestia', 'lúcete'];
     const box = $('#rot'); if (!box || reduceMotion) return;
     let i = 0;
     setInterval(() => {
@@ -695,7 +716,10 @@
     const el = $('#countdown'); if (!el) return;
     const pad = (n) => String(n).padStart(2, '0');
     const tick = () => {
-      let s = Math.max(0, Math.floor((promoEnd() - new Date()) / 1000));
+      const x = X.countdown();       // en Navidad cuenta los días reales para el 25 y el Año Nuevo
+      el.parentNode.hidden = !!x && !x.end; if (x && !x.end) return;
+      $('.countdown__l').textContent = x ? x.label : 'Terminan en';
+      let s = Math.max(0, Math.floor(((x ? x.end : promoEnd()) - new Date()) / 1000));
       const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600; const m = Math.floor(s / 60); s %= 60;
       el.innerHTML = '<b>' + d + '</b><small>d</small><b>' + pad(h) + '</b><small>h</small><b>' + pad(m) + '</b><small>m</small><b>' + pad(s) + '</b><small>s</small>';
     };
@@ -718,7 +742,7 @@
 
   // ---------- inicio ----------
   if (!db().sedes[S.sede]) S.sede = 'moquegua';
-  if (S.phone) $('#cardForm').phone.value = S.phone;
+  if (S.phone) { $('#cardForm').phone.value = S.phone; $('#spinForm').phone.value = S.phone; $('#spinForm').order.value = ls.get('mqg_order', ''); }
   renderAll();
   if (S.phone) M.loadCustomer(S.phone);
   if (M.online) M.ready.then(() => { if (M.status() === 'error') toast('Sin conexión: mostrando el catálogo guardado'); });

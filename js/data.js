@@ -201,13 +201,17 @@ window.MQG_DEFAULTS = (function () {
     { id: 'z5', label: 'Shaker MQG', type: 'gift', value: 'Shaker MQG', weight: 10, color: '#FF4D2E' },
     { id: 'z6', label: '7% OFF', type: 'pct', value: 7, weight: 12, color: '#1B1B1F' },
     { id: 'z7', label: 'Delivery gratis', type: 'ship', value: 0, weight: 6, color: '#FFC21A' },
-    { id: 'z8', label: '15% OFF', type: 'pct', value: 15, weight: 2, color: '#1B1B1F' }
+    { id: 'z8', label: '15% OFF', type: 'pct', value: 15, weight: 2, color: '#1B1B1F' },
+    { id: 'z9', label: 'Sigue participando', type: 'none', value: 0, weight: 25, color: '#2A2A30' }
   ];
 
   const settings = {
     firstPct: 5,            // % extra en la 1ra compra por la web
     giftThreshold: 250,     // compra mínima para regalo por monto
     thresholdGift: 'Shaker MQG',
+    stampMin: 50,           // compra mínima (S/) para ganar sello y usar el descuento de la tarjeta
+    theme: 'auto',          // decoración navideña: auto (1 dic – 6 ene) | navidad | normal
+    wheelNone: true,
     loyalty5: 10,           // % en la 5ta compra
     loyalty10: 15,          // % en la 10ma compra
     instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',

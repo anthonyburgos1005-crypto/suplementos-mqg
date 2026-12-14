@@ -584,3 +584,16 @@ main { overflow-x: clip; }
   .hero__slides::after { background: linear-gradient(180deg, rgba(10,10,11,.15) 0%, rgba(10,10,11,.55) 45%, rgba(10,10,11,.92) 80%); }
   .hero__copy p { text-shadow: 0 2px 12px rgba(0,0,0,.8); }
 }
+
+/* datos opcionales del pedido */
+.opt { border: 1px solid var(--line); border-radius: 14px; }
+.opt summary { padding: 14px 16px; cursor: pointer; font: 600 14px var(--body); }
+.opt summary small { color: var(--dim); margin-left: 4px; }
+.opt__in { display: grid; gap: 14px; padding: 2px 16px 16px; }
+.opt .bday { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
+.opt .bday select { padding-right: 26px; background-position: right 10px center; }
+.brand__pic { position: relative; display: block; }
+.xlights, .xsnow { display: none; }
+/* celular: la foto se atenúa, pero no la etiqueta de 1ra compra, que va junto a los botones */
+@media (max-width: 900px) { .hero__art { opacity: 1; } .hero__slides { opacity: .7; } }
+@media (max-width: 560px) { .hero__badge { top: auto; bottom: 178px; right: 4px; } }

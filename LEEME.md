@@ -10,7 +10,7 @@
 
 ## Conectar Supabase (una sola vez)
 1. **Crear el proyecto:** en supabase.com crea un proyecto (región São Paulo). Guarda tú la contraseña de la base; no se usa en la web.
-2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*. Luego, en otra *New query*, haz lo mismo con `supabase/02_roles.sql` (niveles Dueño y Vendedor) y después con `supabase/03_permisos.sql` (permisos de las tablas).
+2. **Crear las tablas:** *SQL Editor → New query*, pega todo `supabase/01_estructura.sql` y presiona **Run**. Debe decir *Success*. Luego, en otra *New query*, haz lo mismo con `supabase/02_roles.sql` (niveles Dueño y Vendedor) después con `supabase/03_permisos.sql` (permisos de las tablas) y al final con `supabase/04_fidelidad.sql` (sellos, ficha de clientes y ruleta). Si vuelves a ejecutar 01 o 02, ejecuta 04 otra vez al final.
 3. **Crear tu usuario de admin:** *Authentication → Users → Add user → Create new user*, con tu correo y una contraseña, y marca **Auto Confirm User**.
 4. **Hacerte Dueño:** en *SQL Editor* ejecuta (con tu correo):
    ```sql
@@ -37,10 +37,12 @@
 ## Cómo funciona
 - **Pedidos:** el cliente arma su carrito, toca **Pedir por WhatsApp**, completa sus datos y se abre WhatsApp con el detalle (productos, regalos, descuentos, delivery, total y ahorro) listo para enviar.
 - **1ra compra web:** −5 % automático la primera vez que compra un celular.
-- **Ruleta:** cada pedido habilita un solo giro (código de pedido + celular). El premio se aplica solo en la siguiente compra, una única vez.
-- **Tarjeta MQG:** cada pedido no cancelado suma un sello. 5ta compra −10 %, 10ma −15 %. Las ventas en tienda se registran en *Pedidos → + Venta en tienda*.
+- **Ruleta:** cada pedido **entregado** habilita un solo giro (código de pedido + celular). Puede salir “Sigue participando” (sin premio). El premio se aplica solo en la siguiente compra, una única vez.
+- **Tarjeta MQG:** suma un sello cada compra **entregada** desde S/ 50 (se cambia en *Configuración*). 5ta compra −10 %, 10ma −15 %. Las ventas en tienda se registran en *Pedidos → + Venta en tienda*.
 - **Sorteo:** un celular por mes. En el panel se sortea el ganador y se exporta a CSV.
-- **Cancelar un pedido** devuelve el stock y el premio usado.
+- **Cancelar un pedido** devuelve el stock y el premio usado, y anula el premio que ganó con ese pedido si todavía no lo usó.
+- **Ficha del cliente** (Clientes → Ficha): cumpleaños, objetivo, notas, permiso para escribirle, historial y cambio de número (solo dueño).
+- **Decoración navideña** (Configuración): automática del 1 de diciembre al 6 de enero. Para verla en otra fecha: `?tema=navidad` al final de la dirección.
 
 ## Archivos
 - `index.html`, `css/styles.css`, `js/app.js`: tienda
@@ -48,5 +50,6 @@
 - `js/config.js`: conexión con Supabase
 - `js/data.js`: catálogo inicial (101 productos de las 99 fotos)
 - `js/store.js`: reglas de precios, ruleta, tarjeta, sorteo y guardado
-- `supabase/01_estructura.sql`: tablas, seguridad y funciones del servidor
+- `css/navidad.css`, `js/navidad.js`: decoración navideña
+- `supabase/`: tablas, seguridad y funciones del servidor (01 a 04, en orden)
 - `img/productos/`: fotos (y `t/` miniaturas)

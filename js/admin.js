@@ -12,6 +12,14 @@
   const fmtDate = (iso) => { const d = new Date(iso); return d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }); };
   const STATUS = { pendiente: 'pill--warn', confirmado: 'pill--blue', entregado: 'pill--ok', cancelado: 'pill--bad' };
 
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const GOALS = { volumen: 'Ganar volumen', definicion: 'Definir', energia: 'Más energía', salud: 'Salud' };
+  const bdayText = (b) => (b ? Number(b.slice(3)) + ' de ' + MESES[Number(b.slice(0, 2)) - 1] : '');
+  const wa = (phone, text) => 'https://wa.me/51' + phone + (text ? '?text=' + encodeURIComponent(text) : '');
+  const SHOP = location.href.replace(/admin\.html.*$/, '');
+  const stampsHTML = (n) => { const done = n > 0 && n % 10 === 0 ? 10 : n % 10; return '<span class="mini-stamps">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < done ? 'on' : '') + (i === 4 || i === 9 ? ' r' : '') + '"></i>').join('') + '</span>'; };
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
   function openModal(html) { $('#modalBox').innerHTML = '<button class="x" data-close aria-label="Cerrar">✕</button>' + html; $('#modal').hidden = false; }
   function closeModal() { $('#modal').hidden = true; }
@@ -121,6 +129,7 @@
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 04_fidelidad.sql (SQL Editor → Run) para activar la ficha de clientes, la compra mínima para sellos y la ruleta al entregar.</div>' : '') +
       '<div class="kpis">' +
       kpi('Ventas totales', money(sales), valid.length + ' pedidos') +
       kpi('Pedidos de hoy', todayOrders.length, money(todayOrders.reduce((s, o) => s + o.total, 0))) +
@@ -136,8 +145,6 @@
         '</tbody></table></div>' + (low.length > 12 ? '<p class="fine">y ' + (low.length - 12) + ' más en Productos y stock.</p>' : '') : '<p class="fine">Todo con stock.</p>') +
       '</div><div class="panel"><h3>Últimos pedidos</h3>' + ordersTable(d.orders.slice(0, 6), true) + '</div></div>';
   };
-  // descuento de tarjeta que le toca a quien ya tiene n compras
-  const loyaltyAt = (n) => { const pos = (n % 10) + 1; const st = db().settings; return pos === 5 && st.loyalty5 ? { pct: st.loyalty5, label: '5ª compra' } : pos === 10 && st.loyalty10 ? { pct: st.loyalty10, label: '10ª compra' } : null; };
   const kpi = (l, v, s) => '<div class="kpi"><span>' + esc(l) + '</span><b>' + esc(String(v)) + '</b><small>' + esc(s) + '</small></div>';
 
   // ================= PRODUCTOS =================
@@ -312,17 +319,17 @@
   views.ruleta = function () {
     const prizes = db().prizes;
     const total = prizes.reduce((s, z) => s + (Number(z.weight) || 0), 0) || 1;
-    main().innerHTML = '<div class="ph"><div><h2>Ruleta</h2><p>Configura premios y probabilidad. Cada pedido habilita un solo giro; cada premio se canjea una sola vez.</p></div></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Ruleta</h2><p>Configura premios y probabilidad. El giro se activa cuando marcas el pedido como entregado: uno por pedido. Cada premio se canjea una sola vez.</p></div></div>' +
       '<div class="panel"><h3>Premios</h3><div class="prz prz--head"><span>Color</span><span>Texto en la ruleta</span><span>Tipo</span><span>Valor</span><span>Peso</span><span></span></div>' +
       '<div id="przList">' + prizes.map((z, i) => '<div class="prz" data-i="' + i + '">' +
         '<input type="color" data-k="color" value="' + esc(z.color || '#1B1B1F') + '">' +
         '<input data-k="label" value="' + esc(z.label) + '" maxlength="18">' +
-        '<select data-k="type">' + [['pct', '% de descuento'], ['amt', 'S/ de descuento'], ['gift', 'Regalo'], ['ship', 'Delivery gratis']].map((o) => '<option value="' + o[0] + '"' + (z.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
-        '<input data-k="value" value="' + esc(z.value) + '"' + (z.type === 'ship' ? ' disabled' : '') + ' placeholder="' + (z.type === 'gift' ? 'Ej. Shaker MQG' : 'Número') + '">' +
+        '<select data-k="type">' + [['pct', '% de descuento'], ['amt', 'S/ de descuento'], ['gift', 'Regalo'], ['ship', 'Delivery gratis'], ['none', 'Sin premio']].map((o) => '<option value="' + o[0] + '"' + (z.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
+        '<input data-k="value" value="' + esc(z.value) + '"' + (z.type === 'ship' || z.type === 'none' ? ' disabled' : '') + ' placeholder="' + (z.type === 'gift' ? 'Ej. Shaker MQG' : 'Número') + '">' +
         '<div><input data-k="weight" type="number" min="0" value="' + z.weight + '"><span class="chance">' + Math.round((Number(z.weight) || 0) / total * 1000) / 10 + '%</span></div>' +
         '<button class="tbtn tbtn--danger" data-rmz aria-label="Quitar">✕</button></div>').join('') + '</div>' +
       '<div class="bar" style="margin-top:14px"><button class="tbtn" data-addz>+ Agregar premio</button><button class="tbtn tbtn--gold" data-savez>Guardar ruleta</button></div>' +
-      '<p class="fine">El “peso” define la probabilidad: a más peso, más sale. Todos los segmentos se ven del mismo tamaño en la ruleta.</p></div>' +
+      '<p class="fine">El “peso” define la probabilidad: a más peso, más sale. Todos los segmentos se ven del mismo tamaño en la ruleta. “Sin premio” gasta el giro y no regala nada: súbele el peso para regalar menos.</p></div>' +
       '<div class="panel"><h3>Premios entregados</h3>' + rewardsTable(db().rewards) + '</div>';
   };
   function readPrizes() {
@@ -344,18 +351,18 @@
     } else if (t.matches('[data-rwst]')) {
       const r = db().rewards.find((x) => x.id === t.dataset.rwst); if (!r) return;
       if (r.status === 'pendiente') { if (!confirm('¿Marcar el premio ' + r.code + ' como canjeado?')) return; r.status = 'canjeado'; r.redeemedAt = new Date().toISOString(); r.redeemedOrder = 'tienda'; }
-      else { r.status = 'pendiente'; delete r.redeemedOrder; }
+      else { if (r.status === 'anulado' && !confirm('Este premio se anuló porque se canceló su pedido. ¿Devolvérselo al cliente?')) return; r.status = 'pendiente'; delete r.redeemedOrder; delete r.voidedAt; }
       M.save(); views.ruleta();
     }
   });
   document.addEventListener('change', (e) => {
     if (tab !== 'ruleta') return;
-    const s = e.target.closest('.prz [data-k="type"]'); if (s) { const v = s.closest('.prz').querySelector('[data-k="value"]'); v.disabled = s.value === 'ship'; v.placeholder = s.value === 'gift' ? 'Ej. Shaker MQG' : 'Número'; }
+    const s = e.target.closest('.prz [data-k="type"]'); if (s) { const v = s.closest('.prz').querySelector('[data-k="value"]'); v.disabled = s.value === 'ship' || s.value === 'none'; v.placeholder = s.value === 'gift' ? 'Ej. Shaker MQG' : 'Número'; }
   });
   function rewardsTable(list) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Premio</th><th>Pedido</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((r) => '<tr><td><code>' + esc(r.code) + '</code></td><td class="pname"><b>' + esc(r.name || '') + '</b><small>' + esc(r.phone) + '</small></td><td>' + esc(r.prize.label) + '</td><td>' + esc(r.orderId) + '</td><td>' + fmtDate(r.createdAt) + '</td>' +
-        '<td><span class="pill ' + (r.status === 'pendiente' ? 'pill--ok' : '') + '">' + (r.status === 'pendiente' ? 'Pendiente' : 'Canjeado' + (r.redeemedOrder ? ' · ' + esc(r.redeemedOrder) : '')) + '</span>' + (r.status !== 'pendiente' && r.redeemedBy ? '<br><small class="muted">por ' + esc(r.redeemedBy) + '</small>' : '') + '</td>' +
+        '<td><span class="pill ' + (r.status === 'pendiente' ? 'pill--ok' : '') + '">' + (r.status === 'pendiente' ? 'Pendiente' : r.status === 'anulado' ? 'Anulado · pedido cancelado' : 'Canjeado' + (r.redeemedOrder ? ' · ' + esc(r.redeemedOrder) : '')) + '</span>' + (r.status !== 'pendiente' && r.redeemedBy ? '<br><small class="muted">por ' + esc(r.redeemedBy) + '</small>' : '') + '</td>' +
         '<td><button class="tbtn" data-rwst="' + esc(r.id) + '">' + (r.status === 'pendiente' ? 'Marcar canjeado' : 'Reactivar') + '</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no se ha girado la ruleta.</td></tr>') +
       '</tbody></table></div>';
   }
@@ -364,7 +371,7 @@
   let of = { status: '', sede: '' };
   views.pedidos = function () {
     const list = db().orders.filter((o) => M.canSede(o.sede) && (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede));
-    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Cancelar un pedido devuelve el stock y el premio usado.</p></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Al marcar <b>entregado</b> el cliente gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
       '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + Object.keys(STATUS).map((s) => '<option' + (of.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' +
       (SEDES.filter(M.canSede).length > 1 ? '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
       '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-csv="orders">Exportar CSV</button>' : '') + '</div></div>' +
@@ -372,29 +379,42 @@
     $('#ofs').addEventListener('change', (e) => { of.status = e.target.value; views.pedidos(); });
     if ($('#ofd')) $('#ofd').addEventListener('change', (e) => { of.sede = e.target.value; views.pedidos(); });
   };
+  // avisa si el nombre o la dirección de un pedido sin entregar ya existe con otro celular
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function sameAs(o) {
+    if (o.status === 'cancelado' || o.status === 'entregado') return '';
+    const n = norm(o.customer.name), a = norm(o.address);
+    const other = (test) => { const x = db().orders.find((y) => y.customer.phone !== o.customer.phone && y.status !== 'cancelado' && test(y)); return x ? x.customer.phone : ''; };
+    const byA = a.length >= 6 && /\d/.test(a) ? other((y) => norm(y.address) === a) : '';
+    const byN = n.includes(' ') ? other((y) => norm(y.customer.name) === n) : '';
+    if (!byA && !byN) return '';
+    return (byA && byN && byA === byN ? 'Mismo nombre y dirección' : byA ? 'Misma dirección' : 'Mismo nombre') + ' que ' + (byA || byN);
+  }
+  const dup = (o) => { const d = sameAs(o); return d ? '<span class="dup" title="Puede ser la misma persona con otro celular. Revísalo antes de confirmar el descuento.">⚠ ' + esc(d) + '</span>' : ''; };
+  const spinText = (o) => 'Hola ' + o.customer.name.split(' ')[0] + ', ¡gracias por tu compra en Suplementos MQG! Ya puedes girar la ruleta con tu código ' + o.id + ' y este celular: ' + SHOP + '#ruleta';
   function ordersTable(list, compact) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Sede</th>' + (compact ? '' : '<th>Entrega</th><th>Pago</th><th>Detalle</th>') + '<th class="n">Total</th><th>Estado</th>' + (compact ? '' : '<th></th>') + '</tr></thead><tbody>' +
       (list.length ? list.map((o) => '<tr><td><b>' + esc(o.id) + '</b>' + (o.channel === 'tienda' ? '<br><span class="pill">Tienda</span>' : '') + '</td><td>' + fmtDate(o.date) + '</td>' +
-        '<td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.customer.phone) + ' · compra N° ' + (o.purchaseNumber || '—') + '</small></td><td>' + esc(sedeName(o.sede)) + '</td>' +
+        '<td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.customer.phone) + ' · compra N° ' + (o.purchaseNumber || '—') + '</small>' + (compact ? '' : dup(o)) + '</td><td>' + esc(sedeName(o.sede)) + '</td>' +
         (compact ? '' : '<td>' + (o.mode === 'recojo' ? 'Recojo' : o.mode === 'tienda' ? 'En tienda' : 'Delivery<br><small class="muted">' + esc(o.address) + '</small>') + '</td><td>' + esc(o.payment) + '</td>' +
           '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + '</ul></td>') +
         '<td class="n"><b>' + money(o.total) + '</b></td>' +
         '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + o.status + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + Object.keys(STATUS).map((s) => '<option' + (o.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' + (M.isOwner() && (o.updatedBy || o.createdBy) ? '<br><small class="muted">por ' + esc(o.updatedBy || o.createdBy) + '</small>' : '')) + '</td>' +
-        (compact ? '' : '<td><a class="tbtn" style="display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://wa.me/51' + esc(o.customer.phone) + '">WhatsApp</a></td>') + '</tr>').join('')
+        (compact ? '' : '<td><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(o.customer.phone, o.status === 'entregado' && !o.spinUsed ? spinText(o) : '')) + '">' + (o.status === 'entregado' && !o.spinUsed ? 'Enviar giro' : 'WhatsApp') + '</a></td>') + '</tr>').join('')
         : '<tr><td colspan="10" class="empty-row">Aún no hay pedidos.</td></tr>') +
       '</tbody></table></div>';
   }
   document.addEventListener('change', (e) => {
     const s = e.target.closest('[data-ost]'); if (!s) return;
-    if (s.value === 'cancelado' && !confirm('¿Cancelar el pedido ' + s.dataset.ost + '? Se devolverá el stock a la sede.')) { rerender(); return; }
+    if (s.value === 'cancelado' && !confirm('¿Cancelar el pedido ' + s.dataset.ost + '? Se devolverá el stock a la sede y se anulará el premio de ruleta que ganó con este pedido.')) { rerender(); return; }
     s.disabled = true;
-    Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then(() => { toast('Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
+    Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then((r) => { if (r && r.notice) alert(r.notice); toast(s.value === 'entregado' ? 'Entregado ✓ Ya puede girar la ruleta' : 'Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
   });
 
   // venta presencial (suma a la tarjeta y habilita un giro)
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-instore]'); if (!t) return;
-    openModal('<h3>Venta en tienda</h3><p>Registra una compra presencial: suma un sello a la Tarjeta MQG y habilita un giro de ruleta.</p><form class="form" id="isf">' +
+    openModal('<h3>Venta en tienda</h3><p>Suma un sello a la Tarjeta MQG (compras desde ' + money(M.stampMin()) + ') y habilita un giro de ruleta.</p><form class="form" id="isf">' +
       '<div class="row2"><label>Nombre<input name="name" required></label><label>Celular<input name="phone" required inputmode="numeric"></label></div>' +
       '<div class="row2"><label>Sede<select name="sede">' + SEDES.filter(M.canSede).map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label>' +
       '<label>Monto total (S/)<input name="total" type="number" min="0" step="0.5" required></label></div>' +
@@ -408,8 +428,8 @@ f.phone.addEventListener('input', async () => {
       try {
         const c = await M.staffCustomer(ph); if (M.normPhone(f.phone.value) !== c.phone) return;
         if (c.name && !f.name.value) f.name.value = c.name;
-        const l = loyaltyAt(c.purchases);
-        $('#isInfo').innerHTML = 'Esta será su compra N° ' + (c.purchases + 1) + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta.</b>' : '') + (c.rewards.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(c.rewards[0].prize.label) + '</b> (canjéalo en ' + (M.isOwner() ? 'Clientes' : 'Consultar cliente') + ' si lo usa).' : '');
+        const l = c.loyaltyOpen ? null : M.loyaltyAt(c.stamps);
+        $('#isInfo').innerHTML = 'Tiene ' + plural(c.stamps, 'sello') + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta si lleva ' + money(M.stampMin()) + ' o más.</b>' : '') + (c.rewards.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(c.rewards[0].prize.label) + '</b> (canjéalo en ' + (M.isOwner() ? 'Clientes' : 'Consultar cliente') + ' si lo usa).' : '');
       } catch (er) { $('#isInfo').textContent = er.message; }
     });
 f.addEventListener('submit', async (ev) => {
@@ -421,8 +441,8 @@ f.addEventListener('submit', async (ev) => {
       catch (er) { delete f.dataset.busy; toast(er.message); return; }
       closeModal(); rerender();
       openModal('<h3>Venta registrada</h3><p>Comparte este código con el cliente para que gire la ruleta en la web:</p><div class="order-code">' + esc(order.id) + '</div>' +
-        '<p class="fine" style="margin-top:12px">Compra N° ' + order.purchaseNumber + ' de ' + esc(order.customer.name) + '.</p>' +
-        '<a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="https://wa.me/51' + esc(order.customer.phone) + '?text=' + encodeURIComponent('¡Gracias por tu compra en Suplementos MQG! Tu código para girar la ruleta es ' + order.id + '. Entra a nuestra web, sección Ruleta.') + '">Enviar código por WhatsApp</a>');
+        '<p class="fine" style="margin-top:12px">' + esc(order.customer.name) + (order.stamp === false ? ' no sumó sello: la compra mínima es ' + money(M.stampMin()) + '.' : ' sumó un sello' + (order.stamps != null ? ' y ya tiene ' + order.stamps : '') + '.') + '</p>' +
+        '<div class="bar"><a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="' + esc(wa(order.customer.phone, spinText(order))) + '">Enviar código por WhatsApp</a><button class="btn btn--ghost btn--sm" data-ficha="' + esc(order.customer.phone) + '">Completar su ficha</button></div>');
     });
   });
 
@@ -442,11 +462,12 @@ f.addEventListener('submit', async (ev) => {
       if (!M.validPhone(phone)) { box.innerHTML = '<p class="fine">Escribe un celular válido de 9 dígitos.</p>'; return; }
       lk.phone = M.normPhone(phone); box.innerHTML = '<p class="fine">Buscando…</p>';
       let c; try { c = await M.staffCustomer(lk.phone); } catch (er) { box.innerHTML = '<p class="form__msg err">' + esc(er.message) + '</p>'; return; }
-      const done = c.purchases > 0 && c.purchases % 10 === 0 ? 10 : c.purchases % 10;
-      const l = loyaltyAt(c.purchases);
+      const l = c.loyaltyOpen ? null : M.loyaltyAt(c.stamps), p = c.profile || {};
       box.innerHTML = '<div class="lookup__card"><h3>' + esc(c.name || 'Cliente sin nombre') + ' <small class="muted">' + esc(c.phone) + '</small></h3>' +
-        '<div>' + c.purchases + ' compra' + (c.purchases === 1 ? '' : 's') + ' · <span class="mini-stamps">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < done ? 'on' : '') + (i === 4 || i === 9 ? ' r' : '') + '"></i>').join('') + '</span></div>' +
-        '<div>Próxima compra: ' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span>' : '<span class="muted">sin descuento de tarjeta</span>') + '</div>' +
+        '<div>' + plural(c.stamps, 'sello') + ' · ' + stampsHTML(c.stamps) + ' · ' + plural(c.purchases, 'compra') + '</div>' +
+        '<div>Próxima compra: ' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span> <span class="muted">desde ' + money(M.stampMin()) + '</span>' : '<span class="muted">' + (c.loyaltyOpen ? 'ya usa su descuento en un pedido en camino' : 'sin descuento de tarjeta') + '</span>') + '</div>' +
+        (p.notes ? '<div class="note">' + esc(p.notes) + '</div>' : '') +
+        '<div class="bar"><button class="tbtn" data-ficha="' + esc(c.phone) + '">Ver ficha e historial</button></div>' +
         '<div><b>Premios de ruleta pendientes</b></div>' +
         (c.rewards.length ? c.rewards.map((r) => '<div class="rw-row"><span><b>' + esc(r.prize.label) + '</b><br><small class="muted">' + esc(r.code || '') + '</small></span><button class="tbtn tbtn--gold" data-redeem="' + esc(r.id) + '">Canjear en tienda</button></div>').join('') : '<p class="fine">No tiene premios pendientes.</p>') +
         '</div>';
@@ -461,22 +482,90 @@ f.addEventListener('submit', async (ev) => {
     try { await M.redeemReward(b.dataset.redeem); toast('Premio canjeado ✓'); rerender(); }
     catch (er) { b.disabled = false; toast(er.message); }
   });
+  // ---------- ficha del cliente ----------
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-ficha]'); if (b) openFicha(b.dataset.ficha); });
+  async function openFicha(phone) {
+    openModal('<h3>Ficha del cliente</h3><p>Buscando…</p>');
+    let c; try { c = await M.staffCustomer(phone); } catch (er) { openModal('<h3>Ficha del cliente</h3><p class="form__msg err">' + esc(er.message) + '</p>'); return; }
+    const p = c.profile || {}, b = p.birthday || '';
+    openModal('<h3>' + esc(c.name || 'Cliente') + '</h3><p>' + esc(c.phone) + ' · ' + plural(c.stamps, 'sello') + ' ' + stampsHTML(c.stamps) + '</p>' +
+      '<form class="form" id="fif"><label>Nombre<input name="name" maxlength="60" value="' + esc(c.name || '') + '"></label>' +
+      '<div class="row2"><label>Cumpleaños<span class="bday"><select name="bd" aria-label="Día"><option value="">Día</option>' + Array.from({ length: 31 }, (_, i) => i + 1).map((d) => '<option' + (b && Number(b.slice(3)) === d ? ' selected' : '') + '>' + d + '</option>').join('') + '</select>' +
+      '<select name="bm" aria-label="Mes"><option value="">Mes</option>' + MESES.map((m, i) => '<option value="' + (i + 1) + '"' + (b && Number(b.slice(0, 2)) === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></span></label>' +
+      '<label>Objetivo<select name="goal"><option value="">Sin dato</option>' + Object.keys(GOALS).map((g) => '<option value="' + g + '"' + (p.goal === g ? ' selected' : '') + '>' + GOALS[g] + '</option>').join('') + '</select></label></div>' +
+      '<label>Notas<textarea name="notes" maxlength="500" placeholder="Ej. Prefiere vainilla, entrena en la mañana">' + esc(p.notes || '') + '</textarea></label>' +
+      '<label class="check"><input type="checkbox" name="consent"' + (p.consent ? ' checked' : '') + '> <span>Me dio permiso para escribirle promos y saludos por WhatsApp</span></label>' +
+      '<div><button class="btn btn--gold btn--sm">Guardar ficha</button></div></form>' +
+      '<h4 class="hsub">Historial</h4>' + (c.history.length ? '<ul class="hist">' + c.history.map((o) => '<li><div><b>' + fmtDate(o.date) + ' · ' + esc(sedeName(o.sede)) + '</b><small>' + esc((o.items || []).join(', ')) + '</small></div><div class="n"><b>' + money(o.total) + '</b><small>' + (o.status === 'cancelado' ? 'cancelado' : o.stamp === false ? 'sin sello' : o.status === 'entregado' ? '+1 sello' : o.status) + '</small></div></li>').join('') + '</ul>' : '<p class="fine">Sin compras' + (M.isOwner() ? '' : ' en tu sede') + '.</p>') +
+      (M.isOwner() ? '<h4 class="hsub">Cambió de número</h4><form class="bar" id="mvf"><input name="to" inputmode="numeric" maxlength="12" placeholder="Celular nuevo" required><button class="tbtn">Pasar todo al nuevo</button></form><p class="fine">Pasa sus compras, sellos, premios y ficha. Si el número nuevo ya tiene compras, se suman.</p>' : ''));
+    $('#fif').addEventListener('submit', async (e) => {
+      e.preventDefault(); const f = e.target; if (f.dataset.busy) return;
+      const d = f.bd.value, m = f.bm.value;
+      if (!!d !== !!m) { toast('Elige el día y el mes del cumpleaños'); return; }
+      if (d && Number(d) > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]) { toast('Ese día no existe en ' + MESES[m - 1]); return; }
+      f.dataset.busy = '1';
+      try {
+        await M.saveCustomer({ phone: c.phone, name: f.name.value.trim(), birthday: d ? String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '', goal: f.goal.value, notes: f.notes.value.trim(), consent: f.consent.checked });
+        closeModal(); toast('Ficha guardada ✓'); if (tab === 'clientes') rerender();
+      } catch (er) { delete f.dataset.busy; toast(er.message); }
+    });
+    if ($('#mvf')) $('#mvf').addEventListener('submit', async (e) => {
+      e.preventDefault(); const to = e.target.to.value; const btn = e.target.querySelector('button');
+      if (!M.validPhone(to)) { toast('Escribe un celular válido de 9 dígitos'); return; }
+      btn.disabled = true;
+      try {
+        const t2 = await M.staffCustomer(to);
+        if (!confirm('¿Pasar todo de ' + c.phone + ' a ' + t2.phone + '?' + (t2.purchases ? '\n\nOjo: ' + t2.phone + ' ya es de ' + (t2.name || 'otro cliente') + ' y tiene ' + plural(t2.purchases, 'compra') + '. Se van a sumar y no se pueden separar después.' : ''))) { btn.disabled = false; return; }
+        const r = await M.moveCustomer(c.phone, to);
+        lk.phone = t2.phone; closeModal(); rerender(); toast('Listo: ' + plural(r.orders, 'compra') + ' en el número nuevo');
+      } catch (er) { btn.disabled = false; toast(er.message); }
+    });
+  }
+
+  // ---------- a quién escribirle hoy (solo clientes que dieron permiso) ----------
+  function todayList() {
+    const now = new Date(), day = 86400000, today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const all = M.customers(), out = [];
+    all.filter((c) => c.profile.consent).forEach((c) => {
+      const p = c.profile, first = c.name.split(' ')[0];
+      const bdays = p.birthday ? [0, 1].map((k) => { const y = now.getFullYear() + k, mo = Number(p.birthday.slice(0, 2)) - 1; let d = new Date(y, mo, Number(p.birthday.slice(3))); if (d.getMonth() !== mo) d = new Date(y, mo, 28); return Math.round((d - today0) / day); }).filter((n) => n >= 0) : [];
+      const inDays = bdays.length ? bdays[0] : 999;
+      const saidToday = p.contactedAt && new Date(p.contactedAt) >= today0;
+      const recent = p.contactedAt && now - new Date(p.contactedAt) < 14 * day;
+      if (inDays === 0 && !saidToday) out.push({ c, o: 0, why: 'Cumple años hoy 🎂', text: '¡Feliz cumpleaños, ' + first + '! 🎉 Todo el equipo de Suplementos MQG te desea un gran día.' });
+      else if (recent) return;
+      else if (c.loyalty) out.push({ c, o: 1, why: 'Su próxima compra tiene −' + c.loyalty.pct + '%', text: 'Hola ' + first + ', te saluda Suplementos MQG 💪 Ya tienes −' + c.loyalty.pct + '% en tu próxima compra desde ' + money(M.stampMin()) + ' con tu Tarjeta MQG. Mira el catálogo: ' + SHOP });
+      else if (now - new Date(c.last) > 45 * day) out.push({ c, o: 2, why: 'No compra hace ' + Math.floor((now - new Date(c.last)) / day) + ' días', text: 'Hola ' + first + ', te saluda Suplementos MQG 💪 ¿Ya te toca reponer tus suplementos? Aquí puedes ver el catálogo: ' + SHOP });
+      if (inDays > 0 && inDays <= 7) out.push({ c, o: 3, why: 'Cumple el ' + bdayText(p.birthday) });
+    });
+    return { list: out.sort((a, b) => a.o - b.o), noPerm: all.filter((c) => !c.profile.consent).length };
+  }
+  function todayHTML() {
+    const { list, noPerm } = todayList();
+    return '<div class="panel"><h3>Para escribirles hoy</h3>' +
+      (list.length ? '<ul class="hist">' + list.slice(0, 12).map((x) => '<li><div><b>' + esc(x.c.name) + '</b><small>' + esc(x.why) + '</small></div>' + (x.text ? '<a class="tbtn tbtn--gold tbtn--a" target="_blank" rel="noopener" data-said="' + esc(x.c.phone) + '" href="' + esc(wa(x.c.phone, x.text)) + '">Escribirle</a>' : '') + '</li>').join('') + '</ul>' + (list.length > 12 ? '<p class="fine">y ' + (list.length - 12) + ' más.</p>' : '') : '<p class="fine">Nadie por ahora. Aquí verás cumpleaños, clientes con descuento listo y quienes no compran hace más de 45 días.</p>') +
+      (noPerm ? '<p class="fine">' + plural(noPerm, 'cliente') + ' sin permiso para recibir mensajes. Pregúntales en su próxima compra y márcalo en su ficha.</p>' : '') + '</div>';
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-said]'); if (!a) return;
+    M.saveCustomer({ phone: a.dataset.said, contacted: true }).then(() => { if (tab === 'clientes') rerender(); }).catch((er) => toast(er.message));
+  });
+
   function clientesOwner() {
     const st = db().settings;
     let list = M.customers();
     if (cq) list = list.filter((c) => (c.name + ' ' + c.phone).toLowerCase().includes(cq.toLowerCase()));
-    main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Cada pedido no cancelado suma un sello.</p></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Suma un sello cada compra entregada desde ' + money(M.stampMin()) + '.</p></div>' +
       '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre o celular" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="clients">Exportar CSV</button></div></div>' +
-      lookupHTML() + '<h3 class="sub">Todos los clientes</h3>' +
+      '<div class="grid2 grid2--top">' + lookupHTML() + todayHTML() + '</div><h3 class="sub">Todos los clientes</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Sede</th><th class="n">Compras</th><th>Tarjeta</th><th>Próxima compra</th><th class="n">Total</th><th>Premios</th><th>Última</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((c) => {
-        const inCycle = c.orders % 10; const done = c.orders > 0 && inCycle === 0 ? 10 : inCycle;
-        const l = M.loyaltyFor(c.phone); const rw = M.pendingRewards(c.phone);
+        const l = c.loyalty; const rw = M.pendingRewards(c.phone);
         return '<tr><td class="pname"><b>' + esc(c.name) + '</b><small>' + esc(c.phone) + '</small></td><td>' + esc(sedeName(c.sede)) + '</td><td class="n">' + c.orders + '</td>' +
-          '<td><span class="mini-stamps">' + Array.from({ length: 10 }, (_, i) => '<i class="' + (i < done ? 'on' : '') + (i === 4 || i === 9 ? ' r' : '') + '"></i>').join('') + '</span></td>' +
+          '<td title="' + plural(c.stamps, 'sello') + '">' + stampsHTML(c.stamps) + '</td>' +
           '<td>' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span>' : '<span class="muted">—</span>') + '</td>' +
           '<td class="n">' + money(c.spent) + '</td><td>' + (rw.length ? '<span class="pill pill--ok">' + rw.length + ' pendiente' + (rw.length > 1 ? 's' : '') + '</span>' : '<span class="muted">—</span>') + '</td>' +
-          '<td>' + fmtDate(c.last) + '</td><td><a class="tbtn" style="display:inline-flex;align-items:center" target="_blank" rel="noopener" href="https://wa.me/51' + esc(c.phone) + '">WhatsApp</a></td></tr>';
+          '<td>' + fmtDate(c.last) + '</td><td><button class="tbtn" data-ficha="' + esc(c.phone) + '">Ficha</button> <a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(c.phone)) + '">WhatsApp</a></td></tr>';
       }).join('') : '<tr><td colspan="9" class="empty-row">Aún no hay clientes. Aparecerán con su primer pedido.</td></tr>') +
       '</tbody></table></div>';
     $('#cq').addEventListener('input', (e) => { cq = e.target.value; const pos = e.target.selectionStart; views.clientes(); const i = $('#cq'); i.focus(); i.setSelectionRange(pos, pos); });
@@ -592,7 +681,10 @@ f.addEventListener('submit', async (ev) => {
       '<div class="panel"><h3>Beneficios</h3><form class="form" id="cfg"><div class="grid3">' +
       '<label>1ra compra web (%)<input name="firstPct" type="number" min="0" max="50" value="' + st.firstPct + '"></label>' +
       '<label>Tarjeta: 5ta compra (%)<input name="loyalty5" type="number" min="0" max="50" value="' + st.loyalty5 + '"></label>' +
-      '<label>Tarjeta: 10ma compra (%)<input name="loyalty10" type="number" min="0" max="50" value="' + st.loyalty10 + '"></label></div>' +
+      '<label>Tarjeta: 10ma compra (%)<input name="loyalty10" type="number" min="0" max="50" value="' + st.loyalty10 + '"></label>' +
+      '<label>Compra mínima para ganar sello (S/)<input name="stampMin" type="number" min="0" step="1" value="' + st.stampMin + '"></label>' +
+      '<label style="grid-column:span 2">Decoración navideña<select name="theme">' + [['auto', 'Automática (del 1 de diciembre al 6 de enero)'], ['navidad', 'Encendida siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+      '<p class="fine">La compra mínima también vale para usar el descuento de la tarjeta. Con 0, toda compra suma. El cambio vale para las compras nuevas.</p>' +
       '<label>Instagram<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
       (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +
       '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form></div>' +
@@ -604,7 +696,8 @@ f.addEventListener('submit', async (ev) => {
           '<button class="tbtn tbtn--danger" data-reset>Restablecer datos iniciales</button></div></div>');
     $('#cfg').addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
-      ['firstPct', 'loyalty5', 'loyalty10'].forEach((k) => { st[k] = Math.max(0, Number(f[k].value) || 0); });
+      ['firstPct', 'loyalty5', 'loyalty10', 'stampMin'].forEach((k) => { st[k] = Math.max(0, Number(f[k].value) || 0); });
+      st.theme = f.theme.value;
       st.instagram = f.instagram.value.trim(); if (f.adminPin) st.adminPin = f.adminPin.value.trim() || st.adminPin;
       M.save(); toast('Configuración guardada ✓');
     });
@@ -633,7 +726,7 @@ f.addEventListener('submit', async (ev) => {
     let rows = [];
     if (kind === 'raffle') { rows.push(['Nombre', 'Apellido', 'Celular', 'Sede', 'Mes', 'Fecha']); db().raffle.filter((r) => r.month === rmonth).forEach((r) => rows.push([r.nombre, r.apellido, r.phone, sedeName(r.sede), r.month, r.date])); }
     if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Total', 'Estado']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name).join(' | '), o.gifts.join(' | '), o.total, o.status])); }
-    if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'Sede', 'Compras', 'Total gastado', 'Última compra']); M.customers().forEach((c) => rows.push([c.name, c.phone, sedeName(c.sede), c.orders, c.spent, c.last])); }
+    if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'Sede', 'Compras', 'Sellos', 'Total gastado', 'Última compra', 'Cumpleaños', 'Objetivo', 'Permiso WhatsApp', 'Notas']); M.customers().forEach((c) => rows.push([c.name, c.phone, sedeName(c.sede), c.orders, c.stamps, c.spent, c.last, bdayText(c.profile.birthday), GOALS[c.profile.goal] || '', c.profile.consent ? 'Sí' : 'No', c.profile.notes || ''])); }
     download('mqg-' + kind + '.csv', '﻿' + rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
   }
 

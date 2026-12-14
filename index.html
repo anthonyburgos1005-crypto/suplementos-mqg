@@ -10,7 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=20261214">
+  <link rel="stylesheet" href="css/navidad.css?v=20261214">
+  <script src="js/navidad.js?v=20261214"></script>
 </head>
 <body>
 
@@ -21,7 +23,7 @@
 <header class="nav" id="top">
   <div class="wrap nav__in">
     <a href="#inicio" class="brand" aria-label="Suplementos MQG, inicio">
-      <img src="img/logo.jpg" alt="" class="brand__logo">
+      <span class="brand__pic"><img src="img/logo.jpg" alt="" class="brand__logo"></span>
       <span class="brand__txt">SUPLEMENTOS<b>MQG</b></span>
     </a>
     <nav class="nav__links" aria-label="Secciones">
@@ -51,13 +53,15 @@
 <main>
   <!-- HERO -->
   <section class="hero" id="inicio">
+    <div class="xlights" aria-hidden="true"></div>
+    <canvas class="xsnow" id="xsnow" aria-hidden="true"></canvas>
     <div class="wrap hero__in">
       <div class="hero__copy">
         <p class="eyebrow"><span class="dot"></span> Moquegua · Ilo</p>
-        <h1 class="hero__title">Modo<br><span class="rot" id="rot" aria-live="off"><span class="rot__w">maceta</span></span><br>activado.</h1>
-        <p class="hero__sub">Proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web, paga como quieras y lúcete.</p>
+        <h1 class="hero__title">Modo<br><span class="rot" id="rot" aria-live="off"><span class="rot__w" data-x="navidad">maceta</span></span><br>activado.</h1>
+        <p class="hero__sub" data-x="Esta Navidad regala fuerza: proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web y paga como quieras.">Proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web, paga como quieras y lúcete.</p>
         <div class="hero__cta">
-          <a href="#packs" class="btn btn--gold">Ver promos 🔥</a>
+          <a href="#packs" class="btn btn--gold" data-x="Ver promos 🎁">Ver promos 🔥</a>
           <a href="#catalogo" class="btn btn--ghost">Catálogo completo</a>
         </div>
         <ul class="hero__stats">
@@ -81,14 +85,14 @@
 
   <!-- PERKS -->
   <section class="perks wrap" aria-label="Beneficios">
-    <a href="#ruleta" class="perk"><span class="perk__i">⟳</span><div><b>Ruleta de premios</b><small>1 giro por cada compra</small></div></a>
-    <a href="#tarjeta" class="perk"><span class="perk__i">★</span><div><b>Tarjeta MQG</b><small>5ta compra −10% · 10ma −15%</small></div></a>
+    <a href="#ruleta" class="perk"><span class="perk__i">⟳</span><div><b>Ruleta de premios</b><small>1 giro al recibir tu pedido</small></div></a>
+    <a href="#tarjeta" class="perk"><span class="perk__i">★</span><div><b>Tarjeta MQG</b><small id="perkCard">5ta compra −10% · 10ma −15%</small></div></a>
     <a href="#sorteo" class="perk"><span class="perk__i">🎁</span><div><b>Sorteo mensual</b><small>Regístrate gratis</small></div></a>
     <a href="#delivery" class="perk"><span class="perk__i">⚡</span><div><b>Delivery rápido</b><small>Pago contra entrega</small></div></a>
   </section>
 
   <!-- BANDA -->
-  <div class="mega" aria-hidden="true"><div class="mega__track"><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i></div></div>
+  <div class="mega" aria-hidden="true"><div class="mega__track"><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i></div></div>
 
   <!-- PROMOS -->
   <section class="section" id="packs">
@@ -96,7 +100,7 @@
       <div class="sec-head">
         <div>
           <p class="kicker">Promos de la semana</p>
-          <h2 class="sec-title">Promos que<br>pegan duro</h2>
+          <h2 class="sec-title"><span data-x="Regala">Promos que</span><br><span data-x="fuerza">pegan duro</span></h2>
         </div>
         <div class="countdown" aria-label="Tiempo restante de las promos">
           <span class="countdown__l">Terminan en</span>
@@ -153,8 +157,8 @@
         <h2 class="sec-title">Cada compra,<br>un giro.</h2>
         <ol class="steps">
           <li>Haz tu pedido en la web.</li>
-          <li>Ingresa tu código de pedido y tu celular.</li>
-          <li>Gira y gana: el premio queda guardado y se aplica <b>solo</b> en tu siguiente compra con ese celular.</li>
+          <li>Cuando lo recibas, vuelve e ingresa tu código y tu celular.</li>
+          <li>Gira: si ganas, el premio queda guardado y se aplica <b>solo</b> en tu siguiente compra con ese celular.</li>
         </ol>
         <form class="card form" id="spinForm" autocomplete="off">
           <div class="row2">
@@ -164,7 +168,7 @@
           <button class="btn btn--gold btn--block" type="submit">Validar mi giro</button>
           <p class="form__msg" id="spinMsg" role="status"></p>
         </form>
-        <p class="fine">Un solo giro por compra. Cada premio se canjea una única vez.</p>
+        <p class="fine">Un solo giro por compra entregada. Cada premio se canjea una única vez.</p>
       </div>
     </div>
   </section>
@@ -175,7 +179,7 @@
       <div class="loyalty__copy">
         <p class="kicker">Fidelización</p>
         <h2 class="sec-title">Tarjeta MQG</h2>
-        <p class="lead">Cada compra suma un sello. En tu <b>5ta compra</b> tienes <b id="l5">10%</b> de descuento y en la <b>10ma</b>, <b id="l10">15%</b>. Se aplica solo en el carrito.</p>
+        <p class="lead">Cada compra<span data-stampmin></span> suma un sello cuando la recibes. En tu <b>5ta compra</b> tienes <b id="l5">10%</b> de descuento y en la <b>10ma</b>, <b id="l10">15%</b>. Se aplica solo en el carrito.</p>
         <form class="card form" id="cardForm" autocomplete="off">
           <label>Tu celular<input name="phone" inputmode="numeric" placeholder="9XX XXX XXX" required></label>
           <button class="btn btn--gold btn--block" type="submit">Ver mi tarjeta</button>
@@ -263,7 +267,7 @@
 <footer class="foot">
   <div class="wrap foot__in">
     <div class="brand brand--foot"><img src="img/logo.jpg" alt="" class="brand__logo"><span class="brand__txt">SUPLEMENTOS<b>MQG</b></span></div>
-    <p>Suplementos originales en Moquegua e Ilo.</p>
+    <p data-x="Felices fiestas de parte de la familia MQG.">Suplementos originales en Moquegua e Ilo.</p>
     <div class="foot__links">
       <a id="igFoot" target="_blank" rel="noopener">Instagram</a>
       <a href="#sedes">Sedes</a>
@@ -296,9 +300,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="js/config.js"></script>
-<script src="js/data.js"></script>
-<script src="js/store.js"></script>
-<script src="js/app.js"></script>
+<script src="js/config.js?v=20261214"></script>
+<script src="js/data.js?v=20261214"></script>
+<script src="js/store.js?v=20261214"></script>
+<script src="js/app.js?v=20261214"></script>
 </body>
 </html>
