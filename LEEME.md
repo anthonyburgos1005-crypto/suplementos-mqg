@@ -55,5 +55,7 @@
 - `js/store.js`: reglas de precios, ruleta, tarjeta, sorteo y guardado
 - `css/navidad.css`, `css/verano.css`, `js/navidad.js`: decoración de Navidad y de Verano
 - `imprimir.html`, `css/imprimir.css`, `js/imprimir.js`: listas de precios para imprimir o guardar en PDF (`?tipo=productos` o `?tipo=promos`)
+- `catalogo.html`, `css/catalogo.css`, `js/catalogo.js`: catálogos con fotos para compartir en PDF (`?tipo=promos`, `?tipo=productos` o `?tipo=todo`, y `&sede=moquegua` o `&sede=ilo`)
+- Al entrar por primera vez la tienda pregunta la sede (Moquegua o Ilo). Enlace directo sin pregunta: `?sede=ilo` o `?sede=moquegua`
 - `supabase/`: tablas, seguridad y funciones del servidor (01 a 06, en orden)
 - `img/productos/`: fotos (y `t/` miniaturas)
