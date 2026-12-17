@@ -246,7 +246,7 @@
         '<div class="sede__cover"><img loading="lazy" src="' + esc(s.cover) + '" alt="">' +
         '<div class="sede__name"><img src="img/logo.jpg" alt=""><div><span class="tag' + (k === S.sede ? ' tag--gold' : '') + '">' + (k === S.sede ? 'Tu sede' : 'Sede') + '</span><h3>' + esc(s.name) + '</h3></div></div></div>' +
         '<div class="sede__body">' +
-        '<div class="sede__row">' + ic.pin + '<span>' + esc(s.address) + '</span></div>' +
+        '<div class="sede__row">' + ic.pin + '<span>' + esc(/por confirmar/i.test(s.address || '') || !s.address ? 'Pide la ubicación por WhatsApp' : s.address) + '</span></div>' +
         '<div class="sede__row">' + ic.clock + '<span>' + esc(s.hours) + '</span></div>' +
         '<div class="sede__row">' + ic.truck + '<span>' + esc(fee) + ' · Recojo en tienda</span></div>' +
         '<div class="sede__row">' + ic.wa + '<span>WhatsApp: +' + esc(String(s.whatsapp).replace(/\D/g, '')) + '</span></div>' +
@@ -256,6 +256,13 @@
         '</div></article>';
     }).join('');
     observeReveal();
+  }
+
+  // al entrar por primera vez: ¿Moquegua o Ilo? (así el stock y el delivery son los de su ciudad)
+  function askSede() {
+    const opt = (k) => { const s = db().sedes[k]; if (!s) return ''; const fee = Number(s.deliveryFee) ? 'Delivery ' + money(s.deliveryFee) : 'Delivery GRATIS';
+      return '<button type="button" class="sedepick__opt" data-pick="' + k + '"><img src="' + esc(s.cover) + '" alt=""><span><small>Sede</small><b>' + esc(s.name) + '</b><em>' + esc(fee) + ' · Recojo en tienda</em></span><i aria-hidden="true">→</i></button>'; };
+    openModal('<div class="sedepick"><img class="sedepick__logo" src="img/logo.jpg" alt=""><h3>¿Dónde vas a comprar?</h3><p>Elige tu sede para ver el <b>stock</b> y el <b>delivery</b> de tu ciudad. Puedes cambiarla cuando quieras en la parte de arriba.</p><div class="sedepick__opts">' + ['moquegua', 'ilo'].map(opt).join('') + '</div></div>', 'modal__box--sede');
   }
 
   // ---------- modal ----------
@@ -681,6 +688,7 @@
     if (!t) { if (e.target.id === 'modal') closeModal(); return; }
     if (t.matches('[data-sede]')) setSede(t.dataset.sede);
     else if (t.matches('[data-setsede]')) { setSede(t.dataset.setsede); toast('Comprando en ' + sedeName(t.dataset.setsede)); }
+    else if (t.matches('[data-pick]')) { setSede(t.dataset.pick); ls.set('mqg_sede_ok', 1); closeModal(); toast('Listo: comprando en ' + sedeName(t.dataset.pick)); }
     else if (t.matches('[data-cat]')) { S.cat = t.dataset.cat; renderChips(); renderGrid(); }
     else if (t.matches('[data-view]')) viewProduct(t.dataset.view);
     else if (t.matches('[data-add]')) { addToCart('product', t.dataset.add); if (t.hasAttribute('data-closeafter')) closeModal(); }
@@ -828,8 +836,11 @@
 
   // ---------- inicio ----------
   if (!db().sedes[S.sede]) S.sede = 'moquegua';
+  const qSede = new URLSearchParams(location.search).get('sede');
+  if (qSede && db().sedes[qSede]) { S.sede = qSede; ls.set('mqg_sede', qSede); ls.set('mqg_sede_ok', 1); }
   if (S.phone) { $('#cardForm').phone.value = S.phone; $('#spinForm').phone.value = S.phone; $('#spinForm').order.value = ls.get('mqg_order', ''); }
   renderAll();
+  if (!ls.get('mqg_sede_ok', 0) && !S.cart.length) askSede();
   if (S.phone) M.loadCustomer(S.phone);
   if (M.online) M.ready.then(() => { if (M.status() === 'error') toast('Sin conexión: mostrando el catálogo guardado'); });
   $$('[data-count]').forEach(countUp);

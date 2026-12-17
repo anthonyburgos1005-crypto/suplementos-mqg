@@ -310,7 +310,7 @@
       '<label>Regalos a escoger (separados por coma)<input name="gifts" maxlength="200" value="' + esc((cb.gifts || []).join(', ')) + '"></label>' +
       '<div class="row2"><label>Redondeo del precio<select name="round">' + (M.has06() || cb.round === '9.90' ? '<option value="9.90"' + (cb.round === '9.90' ? ' selected' : '') + '>Terminar en 9.90 (el más cercano: 408 → 409.90)</option>' : '') + '<option value=""' + (cb.round === '9.90' ? '' : ' selected') + '>Restar céntimos (408 → 407.90)</option></select></label>' +
       '<label>Céntimos que se restan (S/)<input name="cents" type="number" min="0" max="0.99" step="0.01" value="' + cents + '"></label></div>' +
-      '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a></div></form></div>';
+      '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="catalogo.html?tipo=todo">Catálogo con fotos</a></div></form></div>';
   }
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
