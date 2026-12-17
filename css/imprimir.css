@@ -1,0 +1,59 @@
+/* Suplementos MQG — listas de precios imprimibles (A4) */
+@page { size: A4; margin: 12mm 11mm; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; background: #E9E9EC; color: #15151A; font: 500 12px/1.35 Manrope, Arial, sans-serif; }
+.tools { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: #0A0A0B; color: #A3A3A8; font-size: 13px; }
+.tools a, .tools button { font: 700 13px Manrope, sans-serif; padding: 8px 14px; border-radius: 999px; border: 1px solid #2A2A30; color: #fff; background: #161618; text-decoration: none; cursor: pointer; }
+.tools a.on { background: #FFC21A; border-color: #FFC21A; color: #111; }
+.tools button { background: #2BD576; border-color: #2BD576; color: #06210F; }
+#doc { width: 210mm; max-width: 100%; margin: 18px auto; padding: 12mm 11mm; background: #fff; box-shadow: 0 10px 40px rgba(0, 0, 0, .15); }
+.loading { text-align: center; padding: 60px; color: #777; }
+.hd { display: grid; grid-template-columns: 64px 1fr auto; gap: 14px; align-items: center; padding: 14px 16px; margin-bottom: 14px; border-radius: 14px; background: #0A0A0B; color: #fff; }
+.hd img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+.hd h1 { margin: 0; font: italic 900 30px/1 Kanit, sans-serif; text-transform: uppercase; color: #FFC21A; }
+.hd p { margin: 4px 0 0; color: #C9C9CE; font-size: 12px; }
+.hd__r { display: grid; text-align: right; font-size: 11px; color: #C9C9CE; gap: 1px; }
+.hd__r b { color: #fff; font: 800 13px Kanit, sans-serif; text-transform: uppercase; }
+.cat { margin-top: 12px; }
+.cat h2 { margin: 0 0 6px; padding: 4px 0 4px 10px; border-left: 4px solid #FFC21A; font: italic 900 17px/1.1 Kanit, sans-serif; text-transform: uppercase; break-after: avoid; }
+.cat h2 em { font-style: italic; color: #8A8A92; font-weight: 800; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; font: 800 9.5px Manrope, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #6E6E76; padding: 5px 6px; border-bottom: 2px solid #15151A; }
+td { padding: 4px 6px; border-bottom: 1px solid #E4E4E8; vertical-align: middle; }
+td b { font-weight: 800; }
+td small { display: block; color: #6E6E76; font-size: 10.5px; }
+.n { text-align: right; white-space: nowrap; }
+td.n b { font-size: 13px; }
+td.hi { color: #0E7A3E; font-weight: 800; font-size: 13px; }
+td s, .pr s { color: #9A9AA2; font-size: 11px; }
+.im { width: 40px; padding: 3px 4px; }
+.im img { width: 34px; height: 34px; object-fit: contain; border-radius: 6px; display: block; }
+.gift { color: #B26B00 !important; font-weight: 700; }
+.how { margin: 0 0 8px; font-size: 12px; }
+.mx th.n { text-align: center; vertical-align: bottom; white-space: normal; width: 13%; }
+.mx th.n img { display: block; width: 30px; height: 30px; object-fit: contain; margin: 0 auto 3px; }
+.mx th.n b { display: block; color: #15151A; font-size: 9.5px; letter-spacing: 0; text-transform: none; line-height: 1.15; }
+.mx th.n small { display: block; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.mx td.n { text-align: center; }
+.mx td.n b { color: #15151A; font: 900 13px Kanit, sans-serif; }
+.mx td.n small { font-size: 9.5px; }
+.mx tbody tr:nth-child(even) td { background: #FAFAF7; }
+.fine { color: #6E6E76; font-size: 11px; margin: 6px 0 0; }
+.packs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.packs article { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 8px; border: 1px solid #E4E4E8; border-radius: 12px; break-inside: avoid; }
+.pk__im { display: flex; flex-wrap: wrap; gap: 2px; align-content: center; }
+.pk__im img { width: 44px; height: 44px; object-fit: contain; }
+.packs h3 { margin: 0 0 2px; font: italic 900 14px Kanit, sans-serif; text-transform: uppercase; }
+.packs ul { margin: 0; padding-left: 14px; font-size: 10.5px; color: #444; }
+.pr { margin: 4px 0 0; }
+.pr b { font: 900 17px Kanit, sans-serif; }
+.ft { margin-top: 14px; padding-top: 8px; border-top: 1px solid #E4E4E8; color: #6E6E76; font-size: 10px; text-align: center; }
+@media print { body { background: #fff; } .tools { display: none; } #doc { width: auto; margin: 0; padding: 0; box-shadow: none; } }
+table:not(.mx) { table-layout: fixed; }
+table:not(.mx) th:nth-child(1) { width: 44px; }
+table:not(.mx) th:nth-child(2) { width: 36%; }
+table:not(.mx) th:nth-child(4), table:not(.mx) th:nth-child(5) { width: 16%; }
+.mx th:nth-child(1) { width: 34%; }

@@ -14,6 +14,7 @@
   const S = {
     sede: ls.get('mqg_sede', 'moquegua'),
     cart: ls.get('mqg_cart', []),
+    combo: ls.get('mqg_combo', {}), burnerAll: '', comboAll: false,
     phone: ls.get('mqg_phone', ''),
     cat: 'all', q: '', sort: 'top',
     spin: null, rot: 0, spinning: false
@@ -55,7 +56,8 @@
       'Delivery gratis en Moquegua',
       'Ilo: delivery ' + (Number(sd.ilo.deliveryFee) ? money(sd.ilo.deliveryFee) : 'gratis'),
       st.firstPct + '% extra en tu 1ra compra web',
-      'Gira la ruleta al recibir tu pedido',
+      'Proteína + quemador con regalo a elección',
+      'Gira la ruleta con cada compra pagada',
       '5ta compra −' + st.loyalty5 + '% · 10ma compra −' + st.loyalty10 + '%',
       'Yape · Plin · Pago contra entrega',
       'Sorteo mensual: regístrate gratis'
@@ -63,6 +65,7 @@
     const html = items.map((t) => '<span>' + esc(t) + '</span>').join('');
     $('#ticker').innerHTML = html + html;
     ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = st.instagram; });
+    $('#dniNote').hidden = !M.has05();
     $('#heroFirst').textContent = '−' + st.firstPct + '%';
     $('#statProducts').textContent = activeProducts().length;
     $('#l5').textContent = st.loyalty5 + '%';
@@ -177,9 +180,55 @@
     const rules = [];
     if (st.giftThreshold > 0 && st.thresholdGift) rules.push(['🎁', 'Compra +' + money(st.giftThreshold), 'y llévate ' + st.thresholdGift + ' gratis.']);
     rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
-    rules.push(['⟳', 'Ruleta en cada compra', 'Se activa al recibir tu pedido: descuentos y regalos para el siguiente.']);
+    rules.push(['⟳', 'Ruleta en cada compra', 'Se activa cuando confirmamos tu pago: descuentos y regalos para el siguiente.']);
     $('#giftRules').innerHTML = rules.map((r) => '<div class="gift-rule"><span class="gift-rule__i">' + r[0] + '</span><div><b>' + esc(r[1]) + '</b>' + esc(r[2]) + '</div></div>').join('');
     observeReveal();
+  }
+
+  // ---------- promos de verano: proteína + quemador ----------
+  function comboSel(p, burners, gifts) {
+    const s = S.combo[p.id] || {};
+    const burner = burners.some((b) => b.id === s.burner) ? s.burner : (S.burnerAll || burners[0].id);
+    return { burner, gift: gifts.includes(s.gift) ? s.gift : gifts[0] || '' };
+  }
+  function comboCard(p, burners, gifts) {
+    const sel = comboSel(p, burners, gifts);
+    const k = M.comboOf({ id: p.id, burner: sel.burner, gift: sel.gift });
+    if (!k) return '';
+    const st = M.lineStock({ kind: 'combo', id: p.id, burner: sel.burner }, S.sede);
+    return '<article class="combo reveal" data-combo="' + esc(p.id) + '">' +
+      '<div class="combo__imgs"><img loading="lazy" class="combo__p" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '"><span class="combo__plus" aria-hidden="true">+</span><img loading="lazy" class="combo__b" src="' + esc(k.b.thumb) + '" alt="' + esc(k.b.name) + '"></div>' +
+      '<p class="combo__brand">' + esc(p.brand) + '</p><h3 class="combo__name">' + esc(p.name) + '</h3><p class="combo__det">' + esc(p.detail) + ' · ' + money(p.price) + '</p>' +
+      '<label class="combo__lbl">Tu quemador<select data-cburner="' + esc(p.id) + '">' + burners.map((b) => '<option value="' + esc(b.id) + '"' + (b.id === sel.burner ? ' selected' : '') + '>' + esc(b.p.name) + ' · ' + money(b.p.price) + '</option>').join('') + '</select></label>' +
+      (gifts.length ? '<div class="combo__gifts" role="radiogroup" aria-label="Tu regalo"><span>Tu regalo</span>' + gifts.map((g) => '<label><input type="radio" name="g-' + esc(p.id) + '" value="' + esc(g) + '" data-cgift="' + esc(p.id) + '"' + (g === sel.gift ? ' checked' : '') + '><span>' + esc(g) + '</span></label>').join('') + '</div>' : '') +
+      '<div class="combo__foot"><div><span class="combo__old">' + money(k.regular) + '</span><span class="combo__price">' + money(k.price) + '</span><span class="combo__save">Ahorras ' + money(k.regular - k.price) + '</span></div>' +
+      '<button class="btn btn--gold btn--sm" data-addcombo="' + esc(p.id) + '"' + (st <= 0 ? ' disabled' : '') + '>' + (st <= 0 ? 'Agotado en ' + esc(sedeName(S.sede)) : 'Lo quiero') + '</button></div></article>';
+  }
+  function renderCombos() {
+    const cb = M.comboCfg(), sec = $('#verano');
+    const prots = cb ? (cb.proteins || []).map(M.product).filter((p) => p && p.active !== false) : [];
+    const burners = cb ? (cb.burners || []).map((b) => Object.assign({ p: M.product(b.id) }, b)).filter((b) => b.p && b.p.active !== false) : [];
+    sec.hidden = !prots.length || !burners.length;
+    $$('[href="#verano"]').forEach((a) => { a.hidden = sec.hidden; });
+    if (sec.hidden) return;
+    const gifts = cb.gifts || [];
+    const off = Math.max(...burners.map((b) => Number(b.off) || 0));
+    const other = burners.filter((b) => (Number(b.off) || 0) !== off);
+    $('#comboLead').innerHTML = 'Elige tu proteína, escoge tu quemador' + (gifts.length ? ' y llévate de regalo <b>' + esc(gifts.join(', ').replace(/, ([^,]*)$/, ' o $1')) + '</b>' : '') +
+      '. Ahorras <b>' + money(off) + '</b>' + (other.length ? ' (' + other.map((b) => money(b.off) + ' con ' + esc(b.p.name)).join(', ') + ')' : '') + '.';
+    $('#burners').innerHTML = burners.map((b) => '<button class="burner' + (S.burnerAll === b.id ? ' is-on' : '') + '" data-allburner="' + esc(b.id) + '" aria-pressed="' + (S.burnerAll === b.id) + '">' +
+      '<img loading="lazy" src="' + esc(b.p.thumb) + '" alt=""><span><b>' + esc(b.p.name) + '</b><small>' + esc(b.p.brand) + ' · ' + money(b.p.price) + '</small></span>' + (b.us ? '<i>Americano</i>' : '') + '</button>').join('');
+    const show = S.comboAll ? prots : prots.slice(0, 8);
+    $('#combos').innerHTML = show.map((p) => comboCard(p, burners, gifts)).join('');
+    const more = $('#combosMore');
+    more.hidden = show.length >= prots.length;
+    more.textContent = 'Ver las ' + prots.length + ' proteínas';
+    observeReveal();
+  }
+  function comboFromCard(pid) {
+    const cb = M.comboCfg(); if (!cb) return null;
+    const burners = (cb.burners || []).filter((b) => M.product(b.id)), gifts = cb.gifts || [];
+    return Object.assign({ kind: 'combo', id: pid }, comboSel(M.product(pid), burners, gifts));
   }
 
   // ---------- sedes ----------
@@ -242,19 +291,21 @@
 
   // ---------- carrito ----------
   function cartQty() { return S.cart.reduce((s, c) => s + c.qty, 0); }
-  function addToCart(kind, id) {
-    const found = S.cart.find((c) => c.kind === kind && c.id === id);
-    const max = kind === 'pack' ? M.packStock(M.pack(id), S.sede) : M.stockOf(M.product(id), S.sede);
+  const sameItem = (a, b) => a.kind === b.kind && a.id === b.id && (a.burner || '') === (b.burner || '') && (a.gift || '') === (b.gift || '');
+  function addToCart(kind, id, extra) {
+    const item = Object.assign({ kind, id }, extra || {});
+    const found = S.cart.find((c) => sameItem(c, item));
+    const max = M.lineStock(item, S.sede);
     const cur = found ? found.qty : 0;
     if (cur + 1 > max) { toast('No hay más stock en ' + sedeName(S.sede)); return; }
-    if (found) found.qty++; else S.cart.push({ kind, id, qty: 1 });
+    if (found) found.qty++; else S.cart.push(Object.assign(item, { qty: 1 }));
     saveCart(); renderCart();
     const n = $('#cartCount'); n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump');
     toast('Agregado al carrito ✓');
   }
   function setQty(i, d) {
     const c = S.cart[i]; if (!c) return;
-    const max = c.kind === 'pack' ? M.packStock(M.pack(c.id), S.sede) : M.stockOf(M.product(c.id), S.sede);
+    const max = M.lineStock(c, S.sede);
     c.qty += d;
     if (d > 0 && c.qty > max) { c.qty = Math.max(1, max); toast('Stock máximo en ' + sedeName(S.sede)); }
     if (c.qty <= 0) S.cart.splice(i, 1);
@@ -272,8 +323,7 @@
     const inCart = new Set();
     const cats = [];
     S.cart.forEach((c) => {
-      const ids = c.kind === 'pack' ? (M.pack(c.id) ? M.pack(c.id).items : []) : [c.id];
-      ids.forEach((id) => { inCart.add(id); const p = M.product(id); if (p && !cats.includes(p.cat)) cats.push(p.cat); });
+      M.itemIds(c).forEach((id) => { inCart.add(id); const p = M.product(id); if (p && !cats.includes(p.cat)) cats.push(p.cat); });
     });
     const want = [];
     cats.forEach((c) => (COMPLEMENT[c] || []).forEach((x) => { if (!want.includes(x)) want.push(x); }));
@@ -305,7 +355,7 @@
     h += q.lines.map((l, i) => {
       const warn = l.qty > l.stock ? '<div class="line__warn">Solo ' + l.stock + ' en ' + esc(sedeName(S.sede)) + '</div>' : '';
       return '<div class="line"><img src="' + esc(l.img) + '" alt="">' +
-        '<div><div class="line__name">' + esc(l.name) + '</div><div class="line__meta">' + esc(l.kind === 'pack' ? 'Pack' : l.detail || '') + '</div>' + warn + '</div>' +
+        '<div><div class="line__name">' + esc(l.name) + '</div><div class="line__meta">' + esc(l.kind === 'pack' ? 'Pack' : l.kind === 'combo' ? 'Promo de verano · regalo: ' + (l.gift || '—') : l.detail || '') + '</div>' + warn + '</div>' +
         '<div class="line__right"><span class="line__price">' + money(l.unit * l.qty) + '</span>' +
         (l.regular > l.unit ? '<span class="line__old">' + money(l.regular * l.qty) + '</span>' : '') +
         '<div class="qty"><button data-qty="' + i + '" data-d="-1" aria-label="Quitar uno">−</button><span>' + l.qty + '</span><button data-qty="' + i + '" data-d="1" aria-label="Agregar uno">+</button></div></div></div>';
@@ -351,6 +401,7 @@
       '<h3>Tu pedido</h3><p>Completa tus datos: al confirmar se abre WhatsApp con el detalle de tu pedido listo para enviar.</p>' +
       '<div class="row2"><label>Nombre y apellido<input name="name" required maxlength="60" value="' + esc(last.name || '') + '" autocomplete="name"></label>' +
       '<label>Celular<input name="phone" required inputmode="numeric" maxlength="12" value="' + esc(S.phone) + '" autocomplete="tel"></label></div>' +
+      (M.has05() ? '<label>DNI <small class="muted">· opcional: junta tus sellos de la Tarjeta MQG aunque cambies de celular</small><input name="dni" inputmode="numeric" maxlength="8" value="' + esc(last.dni || '') + '" placeholder="8 números"></label>' : '') +
       '<fieldset class="seg"><legend>Sede</legend>' + ['moquegua', 'ilo'].map((k) => '<label><input type="radio" name="sede" value="' + k + '"' + (k === S.sede ? ' checked' : '') + '><span>' + esc(sedeName(k)) + '</span></label>').join('') + '</fieldset>' +
       '<fieldset class="seg"><legend>Entrega</legend><label><input type="radio" name="mode" value="delivery" checked><span id="coDeliv">Delivery</span></label><label><input type="radio" name="mode" value="recojo"><span>Recojo en tienda</span></label></fieldset>' +
       '<label id="coAddr">Dirección de entrega<input name="address" maxlength="120" value="' + esc(last.address || '') + '" autocomplete="street-address" placeholder="Calle, número, referencia"></label>' +
@@ -371,7 +422,7 @@
       $('#coAddr').hidden = mode !== 'delivery';
       const fee = Number(db().sedes[sede].deliveryFee) || 0;
       $('#coDeliv').textContent = 'Delivery ' + (fee ? money(fee) : 'gratis');
-      const q = M.quote(S.cart, { sede, phone: fd.get('phone'), mode });
+      const q = M.quote(S.cart, { sede, phone: fd.get('phone'), mode, dni: fd.get('dni') || '' });
       $('#coSum').innerHTML = '<div class="sum">' +
         '<div><span>' + q.count + ' producto' + (q.count > 1 ? 's' : '') + '</span><span>' + money(q.subtotal) + '</span></div>' +
         q.discounts.map((d) => '<div class="neg"><span>' + esc(d.label) + '</span><span>' + (d.note ? esc(d.note) : '−' + money(d.amount)) + '</span></div>').join('') +
@@ -385,7 +436,7 @@
       e.preventDefault();
       if (form.dataset.busy) return;
       const fd = new FormData(form);
-      const info = { name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''), sede: fd.get('sede'), mode: fd.get('mode'), address: String(fd.get('address') || ''), payment: fd.get('payment'), notes: String(fd.get('notes') || '') };
+      const info = { name: String(fd.get('name') || ''), phone: String(fd.get('phone') || ''), sede: fd.get('sede'), mode: fd.get('mode'), address: String(fd.get('address') || ''), payment: fd.get('payment'), notes: String(fd.get('notes') || ''), dni: String(fd.get('dni') || '').trim() };
       const msg = $('#coMsg');
       const bd = Number(fd.get('bd')) || 0, bm = Number(fd.get('bm')) || 0;
       if ((bd || bm || fd.get('goal')) && !fd.get('consent')) { msg.textContent = 'Marca la casilla de permiso para guardar tu cumpleaños u objetivo, o déjalos vacíos.'; return; }
@@ -393,6 +444,7 @@
       if (fd.get('consent')) info.profile = { consent: true, birthday: bd ? String(bm).padStart(2, '0') + '-' + String(bd).padStart(2, '0') : '', goal: String(fd.get('goal') || '') };
       if (info.name.trim().length < 3) { msg.textContent = 'Escribe tu nombre y apellido.'; return; }
       if (!M.validPhone(info.phone)) { msg.textContent = 'Escribe un celular válido de 9 dígitos (empieza con 9).'; return; }
+      if (info.dni && !M.validDni(info.dni)) { msg.textContent = 'El DNI debe tener 8 números, o déjalo vacío.'; return; }
       if (info.mode === 'delivery' && info.address.trim().length < 5) { msg.textContent = 'Escribe tu dirección de entrega.'; return; }
       const over = M.quote(S.cart, { sede: info.sede }).lines.find((l) => l.qty > l.stock);
       if (over) { msg.textContent = over.name + ': solo hay ' + over.stock + ' en ' + sedeName(info.sede) + '.'; return; }
@@ -410,7 +462,7 @@
       const waUrl = waLink(db().sedes[order.sede].whatsapp, orderText(order));
       if (waWin) waWin.location.href = waUrl;
       S.phone = M.normPhone(info.phone); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
-      ls.set('mqg_last', { name: info.name, address: info.address }); ls.set('mqg_order', order.id);
+      ls.set('mqg_last', { name: info.name, address: info.address, dni: M.validDni(info.dni) ? M.normDni(info.dni) : (ls.get('mqg_last', {}).dni || '') }); ls.set('mqg_order', order.id);
       if (info.profile) ls.set('mqg_prof', true);
       if (info.sede !== S.sede) setSede(info.sede);
       S.cart = []; saveCart(); renderCart(); closeCart(); renderAll();
@@ -423,14 +475,14 @@
     L.push('*Nuevo pedido web · ' + o.id + '*');
     L.push('Cliente: ' + o.customer.name + ' · ' + o.customer.phone);
     L.push('Sede: ' + sedeName(o.sede) + ' · ' + (o.mode === 'recojo' ? 'Recojo en tienda' : 'Delivery a: ' + o.address));
-    L.push('Pago: ' + o.payment);
+    L.push('Pago: ' + o.payment + (o.customer.dni ? ' · DNI ' + o.customer.dni : ''));
     L.push('');
     o.items.forEach((it) => L.push('• ' + it.qty + ' × ' + it.name + (it.detail ? ' (' + it.detail + ')' : '') + ' — ' + money(it.unit * it.qty)));
     if (o.gifts.length) L.push('🎁 Regalos: ' + o.gifts.join(', '));
     o.discounts.forEach((d) => L.push('➖ ' + d.label + (d.amount ? ': −' + money(d.amount) : '')));
     L.push('Delivery: ' + (o.deliveryFee ? money(o.deliveryFee) : 'gratis'));
     L.push('*Total: ' + money(o.total) + '*' + (o.savings > 0 ? ' (ahorro ' + money(o.savings) + ')' : ''));
-    L.push('Compra N° ' + o.purchaseNumber + (o.stamp === false ? '' : ' · suma un sello en la Tarjeta MQG al entregarse'));
+    L.push('Compra N° ' + o.purchaseNumber + (o.stamp === false ? '' : ' · suma un sello en la Tarjeta MQG cuando se confirme el pago'));
     if (o.notes) L.push('Notas: ' + o.notes);
     return L.join('\n');
   }
@@ -441,7 +493,7 @@
       '<p style="color:var(--muted)">Tu código de pedido es</p><div class="order-code">' + esc(o.id) + '</div>' +
       '<p style="color:var(--muted)">' + (opened ? 'Se abrió WhatsApp con tu pedido: solo presiona <b style="color:var(--text)">Enviar</b>. ' : 'Envíalo por WhatsApp para confirmarlo. ') + 'Total: <b style="color:var(--text)">' + money(o.total) + '</b>' + (o.savings > 0 ? ' · ahorraste ' + money(o.savings) : '') + '</p>' +
       '<div style="display:grid;gap:10px;margin-top:18px"><a class="btn btn--wa btn--block" target="_blank" rel="noopener" href="' + esc(wa) + '">' + (opened ? 'Abrir WhatsApp otra vez' : 'Enviar pedido por WhatsApp') + '</a>' +
-      '</div><p class="fine" style="margin-top:14px">Guarda tu código: cuando recibas tu pedido' + (o.stamp === false ? '' : ' sumas tu sello y') + ' podrás girar la ruleta.</p></div>', 'narrow');
+      '</div><p class="fine" style="margin-top:14px">Guarda tu código: cuando confirmemos tu pago' + (o.stamp === false ? '' : ' sumas tu sello y') + ' podrás girar la ruleta.</p></div>', 'narrow');
     $('#spinForm').order.value = o.id; $('#spinForm').phone.value = o.customer.phone;
     burst();
   }
@@ -452,29 +504,34 @@
     const c = $('#wheel'); if (!c) return;
     const ctx = c.getContext('2d');
     const prizes = db().prizes, pal = X.on() ? X.wheel(prizes.length) : null;
-    const n = prizes.length, W = c.width, r = W / 2;
+    const n = prizes.length, W = c.width, r = W / 2, rim = 26, ri = r - rim;
     ctx.clearRect(0, 0, W, W);
     const seg = (Math.PI * 2) / n;
+    // borde azul con anillo dorado, como la ruleta de la tienda
+    ctx.beginPath(); ctx.arc(r, r, r, 0, Math.PI * 2); ctx.fillStyle = '#16244A'; ctx.fill();
     prizes.forEach((z, i) => {
       const a0 = -Math.PI / 2 + i * seg, a1 = a0 + seg;
-      ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, r, a0, a1); ctx.closePath();
-      const col = pal ? pal[i] : z.color || (i % 2 ? '#1B1B1F' : '#FFC21A');
+      ctx.beginPath(); ctx.moveTo(r, r); ctx.arc(r, r, ri, a0, a1); ctx.closePath();
+      const col = z.color || (pal ? pal[i] : (i % 2 ? '#1B1B1F' : '#FFC21A'));
       ctx.fillStyle = col; ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.stroke();
       ctx.save(); ctx.translate(r, r); ctx.rotate(a0 + seg / 2);
       const light = isLight(col);
       ctx.fillStyle = light ? '#111' : '#F5F5F4';
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.font = 'italic 800 ' + (n > 10 ? 18 : 23) + 'px "Kanit", "Arial Black", sans-serif';
+      ctx.font = 'italic 800 ' + (n > 10 ? 17 : n > 6 ? 20 : 23) + 'px "Kanit", "Arial Black", sans-serif';
       const words = String(z.label).toUpperCase();
-      wrapText(ctx, words, r - 26, n > 10 ? 150 : 170);
+      const icon = z.type === 'none' ? '😭' : z.type === 'retry' ? '🔄' : z.type === 'gift' ? '🎁' : '';
+      wrapText(ctx, words, ri - 16, icon ? ri - 16 - ri * .47 : (n > 10 ? 140 : 160));
+      if (icon) { ctx.textAlign = 'center'; ctx.font = '26px "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; ctx.fillText(icon, ri * .37, 0); }
       ctx.restore();
     });
-    // anillo de luces
-    for (let i = 0; i < n * 2; i++) {
-      const a = -Math.PI / 2 + i * seg / 2;
-      ctx.beginPath(); ctx.arc(r + Math.cos(a) * (r - 9), r + Math.sin(a) * (r - 9), 4, 0, Math.PI * 2);
-      ctx.fillStyle = i % 2 ? '#fff' : '#FFC21A'; ctx.fill();
+    ctx.beginPath(); ctx.arc(r, r, ri, 0, Math.PI * 2); ctx.strokeStyle = '#D9A520'; ctx.lineWidth = 5; ctx.stroke();
+    // puntos blancos del borde, uno por espacio
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + i * seg;
+      ctx.beginPath(); ctx.arc(r + Math.cos(a) * (r - rim / 2), r + Math.sin(a) * (r - rim / 2), 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#E9ECF5'; ctx.fill();
     }
   }
   function wrapText(ctx, text, x, maxW) {
@@ -515,8 +572,16 @@
     c.style.transition = reduce ? 'none' : 'transform 5.2s cubic-bezier(.12,.75,.1,1)';
     c.style.transform = 'rotate(' + S.rot + 'deg)';
     setTimeout(() => {
-      S.spinning = false; S.spin = null;
+      S.spinning = false;
       const z = res.prize;
+      if (res.again) {
+        $('#spinBtn').disabled = false;
+        msg.className = 'form__msg ok'; msg.textContent = '¡Vuelve a intentarlo! Toca GIRAR otra vez.';
+        openModal('<div class="prize"><p class="kicker">¡Otra oportunidad!</p><div class="prize__big">' + esc(z.label) + '</div><p style="color:var(--muted)">Este giro no se gasta: toca GIRAR otra vez.</p>' +
+          '<div style="margin-top:20px"><button class="btn btn--gold btn--block" data-close>Girar otra vez</button></div></div>', 'narrow');
+        return;
+      }
+      S.spin = null;
       if (z.type === 'none') {
         msg.className = 'form__msg'; msg.textContent = 'Este giro no tuvo premio. Con tu próxima compra giras otra vez.';
         openModal('<div class="prize"><p class="kicker">Esta vez no salió</p><div class="prize__big">' + esc(z.label) + '</div><p style="color:var(--muted)">Con tu próxima compra tienes otro giro.</p>' +
@@ -556,16 +621,16 @@
     $('#cardOwner').textContent = known ? (name ? name + ' · ' : '') + ph : 'Ingresa tu celular para ver tu progreso';
     let msg;
     const min = M.stampMin() > 0 ? ' desde ' + money(M.stampMin()) : '';
-    if (!known) msg = 'Cada compra' + min + ' suma un sello al entregarse. ¡La 5ta y la 10ma tienen premio!';
-    else if (n === 0 && M.purchases(ph) > 0) msg = 'Aún no tienes sellos. Sumas el primero cuando recibas tu compra' + min + '.';
+    if (!known) msg = 'Cada compra' + min + ' suma un sello cuando se confirma el pago. ¡La 5ta y la 10ma tienen premio!';
+    else if (n === 0 && M.purchases(ph) > 0) msg = 'Aún no tienes sellos. Sumas el primero cuando se confirme el pago de tu compra' + min + '.';
     else if (n === 0) msg = 'Aún no tienes compras. Tu 1ra compra web tiene −' + st.firstPct + '%.';
     else {
       const l = M.loyaltyFor(ph);
       if (l) msg = '🔥 ¡Tu próxima compra es la ' + l.label + '! Tienes −' + l.pct + '% automático' + min + '.';
-      else if (M.loyaltyOpen(ph)) msg = 'Tu descuento de tarjeta ya está aplicado en tu pedido en camino.';
+      else if (M.loyaltyOpen(ph)) msg = 'Tu descuento de tarjeta ya está aplicado en tu pedido pendiente.';
       else { const next = inCycle < 5 ? 5 : 10; const left = next - inCycle; msg = 'Tienes ' + n + ' sello' + (n > 1 ? 's' : '') + '. Tu −' + (next === 5 ? st.loyalty5 : st.loyalty10) + '% llega en tu ' + next + 'ª compra (faltan ' + left + ').'; }
     }
-    $('#cardMsg').textContent = msg + (road ? ' ' + road + ' sello' + (road > 1 ? 's' : '') + ' en camino.' : '');
+    $('#cardMsg').textContent = msg + (road ? ' ' + road + ' sello' + (road > 1 ? 's se suman' : ' se suma') + ' cuando confirmemos tu pago.' : '');
     const rw = known ? M.rewardsOf(ph) : [];
     $('#cardRewards').innerHTML = rw.slice(0, 4).map((r) => '<div class="reward"><span>⟳ ' + esc(r.prize.label) + ' <code>' + esc(r.code) + '</code></span><b style="color:' + (r.status === 'pendiente' ? 'var(--ok)' : 'var(--dim)') + '">' + (r.status === 'pendiente' ? 'Disponible' : 'Canjeado') + '</b></div>').join('');
   }
@@ -606,7 +671,7 @@
 
   function renderAll() {
     X.apply(db().settings.theme);
-    renderStatic(); renderChips(); renderGrid(); renderPacks(); renderSedes(); renderCart(); drawWheel();
+    renderStatic(); renderChips(); renderGrid(); renderCombos(); renderPacks(); renderSedes(); renderCart(); drawWheel();
     renderCard(S.phone);
   }
 
@@ -620,6 +685,14 @@
     else if (t.matches('[data-view]')) viewProduct(t.dataset.view);
     else if (t.matches('[data-add]')) { addToCart('product', t.dataset.add); if (t.hasAttribute('data-closeafter')) closeModal(); }
     else if (t.matches('[data-addpack]')) addToCart('pack', t.dataset.addpack);
+    else if (t.matches('[data-addcombo]')) { const it = comboFromCard(t.dataset.addcombo); if (it) addToCart('combo', it.id, { burner: it.burner, gift: it.gift }); }
+    else if (t.matches('[data-allburner]')) {
+      S.burnerAll = S.burnerAll === t.dataset.allburner ? '' : t.dataset.allburner;
+      Object.keys(S.combo).forEach((k) => { if (S.burnerAll) S.combo[k].burner = S.burnerAll; });
+      ls.set('mqg_combo', S.combo); renderCombos();
+      if (S.burnerAll) toast('Mostrando las promos con ' + M.product(S.burnerAll).name);
+    }
+    else if (t.id === 'combosMore') { S.comboAll = true; renderCombos(); }
     else if (t.matches('[data-qty]')) setQty(Number(t.dataset.qty), Number(t.dataset.d));
     else if (t.id === 'cartBtn') openCart();
     else if (t.id === 'checkoutBtn') openCheckout();
@@ -635,6 +708,19 @@
   $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.q = e.target.value; renderGrid(); }, 120); });
   $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderGrid(); });
 
+  document.addEventListener('change', (e) => {
+    const t = e.target, pid = t.dataset.cburner || t.dataset.cgift;
+    if (!pid) return;
+    S.combo[pid] = Object.assign({}, S.combo[pid], t.dataset.cburner ? { burner: t.value } : { gift: t.value });
+    ls.set('mqg_combo', S.combo);
+    const card = t.closest('.combo'), cb = M.comboCfg();
+    if (card && cb) {
+      const burners = (cb.burners || []).map((b) => Object.assign({ p: M.product(b.id) }, b)).filter((b) => b.p);
+      const tmp = document.createElement('div'); tmp.innerHTML = comboCard(M.product(pid), burners, cb.gifts || []);
+      const nw = tmp.firstElementChild; nw.classList.add('in'); card.replaceWith(nw);
+      const f = nw.querySelector(t.dataset.cburner ? '[data-cburner]' : '[data-cgift][value="' + CSS.escape(t.value) + '"]'); if (f) f.focus();
+    }
+  });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'cartPhone') {
       const v = M.normPhone(e.target.value);

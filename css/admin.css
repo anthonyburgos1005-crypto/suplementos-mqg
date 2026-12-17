@@ -125,3 +125,11 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .hist .n { text-align: right; white-space: nowrap; }
 .grid2--top { align-items: start; }
 .grid2--top .lookup { max-width: none; }
+
+/* promos de verano */
+.form label.check { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; cursor: pointer; }
+.form label.check input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--gold); }
+.cb-burners { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.cb-b { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2, rgba(255,255,255,.03)); }
+.cb-prots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; max-height: 340px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+.cb-prots label.check { font-size: 14px; padding: 4px; }

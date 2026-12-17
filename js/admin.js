@@ -11,6 +11,9 @@
   const catName = (id) => (M.CATS.find((c) => c.id === id) || {}).name || id;
   const fmtDate = (iso) => { const d = new Date(iso); return d.toLocaleDateString('es-PE', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }); };
   const STATUS = { pendiente: 'pill--warn', confirmado: 'pill--blue', entregado: 'pill--ok', cancelado: 'pill--bad' };
+  // "entregado" se muestra como "pagado": recién ahí el cliente gana su sello y su giro
+  const stl = (s) => ({ entregado: 'pagado' }[s] || s);
+  const stOpts = (cur) => Object.keys(STATUS).map((s) => '<option value="' + s + '"' + (cur === s ? ' selected' : '') + '>' + stl(s) + '</option>').join('');
 
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const GOALS = { volumen: 'Ganar volumen', definicion: 'Definir', energia: 'Más energía', salud: 'Salud' };
@@ -129,6 +132,7 @@
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs05 && !M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 05_promos_dni.sql (SQL Editor → Run) para activar las promos de proteína + quemador, el DNI y la ruleta de la tienda. Luego recarga esta página.</div>' : '') +
       (M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 04_fidelidad.sql (SQL Editor → Run) para activar la ficha de clientes, la compra mínima para sellos y la ruleta al entregar.</div>' : '') +
       '<div class="kpis">' +
       kpi('Ventas totales', money(sales), valid.length + ' pedidos') +
@@ -262,6 +266,7 @@
       '<label>Regalo por compras desde (S/)<input name="giftThreshold" type="number" min="0" value="' + st.giftThreshold + '"></label>' +
       '<label>Regalo por monto<input name="thresholdGift" value="' + esc(st.thresholdGift) + '"></label></div>' +
       '<div><button class="btn btn--gold btn--sm">Guardar reglas</button></div></form></div>' +
+      comboPanel() + '<h3 class="sub">Packs</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Pack</th><th>Productos</th><th class="n">Precio normal</th><th class="n">Precio pack</th><th>Regalo</th><th>Visible</th><th></th></tr></thead><tbody>' +
       (db().packs.length ? db().packs.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname"><b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
         '<td><ul class="items-list">' + pk.items.map((id) => { const p = M.product(id); return '<li>' + (p ? esc(p.name + ' · ' + p.detail) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>') + '</li>'; }).join('') + '</ul></td>' +
@@ -274,7 +279,36 @@
       st.firstPct = Math.max(0, Number(f.firstPct.value) || 0); st.giftThreshold = Math.max(0, Number(f.giftThreshold.value) || 0); st.thresholdGift = f.thresholdGift.value.trim();
       M.save(); toast('Reglas guardadas ✓');
     });
+    $('#cbf').addEventListener('submit', (e) => {
+      e.preventDefault(); const f = e.target, old = st.combo || {};
+      const ids = $$('[name="b"]:checked', f).map((i) => i.value), prots = $$('[name="p"]:checked', f).map((i) => i.value);
+      const gifts = f.gifts.value.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
+      if (f.active.checked && (!ids.length || !prots.length)) { toast('Marca al menos un quemador y una proteína'); return; }
+      st.combo = { active: f.active.checked, title: old.title || 'Proteína + quemador', proteins: prots,
+        burners: ids.map((id) => ({ id, off: Math.max(0, Number(f['off-' + id].value) || 0), us: f['us-' + id].checked })),
+        gifts, cents: Math.min(0.99, Math.max(0, Number(f.cents.value) || 0)) };
+      M.save(); toast('Promos de verano guardadas ✓'); views.packs();
+    });
   };
+  // promos de verano: el cliente elige el quemador y el regalo
+  function comboPanel() {
+    const cb = db().settings.combo || { active: false, proteins: [], burners: [], gifts: [], cents: 0.1 };
+    const has = (id) => (cb.proteins || []).includes(id), bOf = (id) => (cb.burners || []).find((b) => b.id === id);
+    const prots = db().products.filter((p) => ['aisladas', 'whey'].includes(p.cat) || has(p.id));
+    const burners = db().products.filter((p) => p.cat === 'quemadores' || bOf(p.id));
+    const ex = burners.find((p) => bOf(p.id) && bOf(p.id).us) || burners.find((p) => bOf(p.id)) || burners[0], pr = prots.find((p) => has(p.id) && p.price >= 250) || prots.find((p) => has(p.id)) || prots[0];
+    const exOff = ex ? (bOf(ex.id) ? Number(bOf(ex.id).off) || 0 : 30) : 30, cents = cb.cents != null ? Number(cb.cents) : 0.1;
+    return '<div class="panel"><h3>Promos de verano: proteína + quemador</h3>' +
+      (M.has05() ? '' : '<div class="note note--warn">Para que salgan en la tienda falta ejecutar 05_promos_dni.sql en Supabase.</div>') +
+      '<form class="form" id="cbf"><label class="check"><input type="checkbox" name="active"' + (cb.active !== false && cb.proteins && cb.proteins.length ? ' checked' : '') + '> <span>Mostrar estas promos en la tienda</span></label>' +
+      '<p class="fine">Cada proteína marcada sale con un selector de quemador. Precio = proteína + quemador − descuento del quemador − céntimos' +
+      (ex && pr ? '. Ej.: ' + money(pr.price) + ' + ' + money(ex.price) + ' − ' + money(exOff) + ' − ' + money(cents) + ' = <b>' + money(Math.round((pr.price + ex.price - exOff - cents) * 100) / 100) + '</b>' : '') + '.</p>' +
+      '<h4 class="hsub">Quemadores</h4><div class="cb-burners">' + burners.map((p) => { const b = bOf(p.id); return '<div class="cb-b"><label class="check"><input type="checkbox" name="b" value="' + esc(p.id) + '"' + (b ? ' checked' : '') + '> <span><b>' + esc(p.name) + '</b><br><small class="muted">' + esc(p.brand) + ' · ' + money(p.price) + '</small></span></label>' +
+        '<label>Descuento S/<input type="number" min="0" step="0.5" name="off-' + esc(p.id) + '" value="' + (b ? b.off : 30) + '"></label><label class="check"><input type="checkbox" name="us-' + esc(p.id) + '"' + (b && b.us ? ' checked' : '') + '> <span>Americano</span></label></div>'; }).join('') + '</div>' +
+      '<h4 class="hsub">Proteínas (' + (cb.proteins || []).length + ' en promo)</h4><div class="cb-prots">' + prots.map((p) => '<label class="check"><input type="checkbox" name="p" value="' + esc(p.id) + '"' + (has(p.id) ? ' checked' : '') + '> <span>' + esc(p.name) + ' <small class="muted">· ' + esc(p.detail) + ' · ' + money(p.price) + '</small></span></label>').join('') + '</div>' +
+      '<div class="row2"><label>Regalos a escoger (separados por coma)<input name="gifts" maxlength="200" value="' + esc((cb.gifts || []).join(', ')) + '"></label><label>Céntimos que se restan (S/)<input name="cents" type="number" min="0" max="0.99" step="0.01" value="' + cents + '"></label></div>' +
+      '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a></div></form></div>';
+  }
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.matches('[data-packtg]')) { const pk = M.pack(t.closest('tr').dataset.pack); pk.active = !pk.active; t.setAttribute('aria-pressed', String(pk.active)); M.save(); }
@@ -319,17 +353,17 @@
   views.ruleta = function () {
     const prizes = db().prizes;
     const total = prizes.reduce((s, z) => s + (Number(z.weight) || 0), 0) || 1;
-    main().innerHTML = '<div class="ph"><div><h2>Ruleta</h2><p>Configura premios y probabilidad. El giro se activa cuando marcas el pedido como entregado: uno por pedido. Cada premio se canjea una sola vez.</p></div></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Ruleta</h2><p>Configura premios y probabilidad. El giro se activa cuando marcas el pedido como pagado: uno por pedido. Cada premio se canjea una sola vez.</p></div></div>' +
       '<div class="panel"><h3>Premios</h3><div class="prz prz--head"><span>Color</span><span>Texto en la ruleta</span><span>Tipo</span><span>Valor</span><span>Peso</span><span></span></div>' +
       '<div id="przList">' + prizes.map((z, i) => '<div class="prz" data-i="' + i + '">' +
         '<input type="color" data-k="color" value="' + esc(z.color || '#1B1B1F') + '">' +
-        '<input data-k="label" value="' + esc(z.label) + '" maxlength="18">' +
-        '<select data-k="type">' + [['pct', '% de descuento'], ['amt', 'S/ de descuento'], ['gift', 'Regalo'], ['ship', 'Delivery gratis'], ['none', 'Sin premio']].map((o) => '<option value="' + o[0] + '"' + (z.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
-        '<input data-k="value" value="' + esc(z.value) + '"' + (z.type === 'ship' || z.type === 'none' ? ' disabled' : '') + ' placeholder="' + (z.type === 'gift' ? 'Ej. Shaker MQG' : 'Número') + '">' +
+        '<input data-k="label" value="' + esc(z.label) + '" maxlength="22">' +
+        '<select data-k="type">' + [['pct', '% de descuento'], ['amt', 'S/ de descuento'], ['gift', 'Regalo'], ['ship', 'Delivery gratis'], ['none', 'Sin premio (perdiste)']].concat(M.has05() || z.type === 'retry' ? [['retry', 'Vuelve a intentarlo']] : []).map((o) => '<option value="' + o[0] + '"' + (z.type === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>' +
+        '<input data-k="value" value="' + esc(z.value) + '"' + (['ship', 'none', 'retry'].includes(z.type) ? ' disabled' : '') + ' placeholder="' + (z.type === 'gift' ? 'Ej. Shaker MQG' : 'Número') + '">' +
         '<div><input data-k="weight" type="number" min="0" value="' + z.weight + '"><span class="chance">' + Math.round((Number(z.weight) || 0) / total * 1000) / 10 + '%</span></div>' +
         '<button class="tbtn tbtn--danger" data-rmz aria-label="Quitar">✕</button></div>').join('') + '</div>' +
       '<div class="bar" style="margin-top:14px"><button class="tbtn" data-addz>+ Agregar premio</button><button class="tbtn tbtn--gold" data-savez>Guardar ruleta</button></div>' +
-      '<p class="fine">El “peso” define la probabilidad: a más peso, más sale. Todos los segmentos se ven del mismo tamaño en la ruleta. “Sin premio” gasta el giro y no regala nada: súbele el peso para regalar menos.</p></div>' +
+      '<p class="fine">El “peso” define la probabilidad: a más peso, más sale. Todos los segmentos se ven del mismo tamaño en la ruleta. “Sin premio” gasta el giro y no regala nada: súbele el peso para regalar menos. “Vuelve a intentarlo” no gasta el giro: el cliente gira otra vez (máximo 3 veces por pedido).</p></div>' +
       '<div class="panel"><h3>Premios entregados</h3>' + rewardsTable(db().rewards) + '</div>';
   };
   function readPrizes() {
@@ -357,7 +391,7 @@
   });
   document.addEventListener('change', (e) => {
     if (tab !== 'ruleta') return;
-    const s = e.target.closest('.prz [data-k="type"]'); if (s) { const v = s.closest('.prz').querySelector('[data-k="value"]'); v.disabled = s.value === 'ship' || s.value === 'none'; v.placeholder = s.value === 'gift' ? 'Ej. Shaker MQG' : 'Número'; }
+    const s = e.target.closest('.prz [data-k="type"]'); if (s) { const v = s.closest('.prz').querySelector('[data-k="value"]'); v.disabled = ['ship', 'none', 'retry'].includes(s.value); v.placeholder = s.value === 'gift' ? 'Ej. Shaker MQG' : 'Número'; }
   });
   function rewardsTable(list) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Premio</th><th>Pedido</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' +
@@ -371,8 +405,8 @@
   let of = { status: '', sede: '' };
   views.pedidos = function () {
     const list = db().orders.filter((o) => M.canSede(o.sede) && (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede));
-    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Al marcar <b>entregado</b> el cliente gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
-      '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + Object.keys(STATUS).map((s) => '<option' + (of.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Cuando el cliente pague, márcalo como <b>pagado</b>: recién ahí gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
+      '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + stOpts(of.status) + '</select>' +
       (SEDES.filter(M.canSede).length > 1 ? '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
       '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-csv="orders">Exportar CSV</button>' : '') + '</div></div>' +
       ordersTable(list, false);
@@ -390,16 +424,18 @@
     if (!byA && !byN) return '';
     return (byA && byN && byA === byN ? 'Mismo nombre y dirección' : byA ? 'Misma dirección' : 'Mismo nombre') + ' que ' + (byA || byN);
   }
-  const dup = (o) => { const d = sameAs(o); return d ? '<span class="dup" title="Puede ser la misma persona con otro celular. Revísalo antes de confirmar el descuento.">⚠ ' + esc(d) + '</span>' : ''; };
+  const dup = (o) => { const d = sameAs(o), w = o.status === 'cancelado' || o.status === 'entregado' ? '' : o.dniWarn;
+    return (d ? '<span class="dup" title="Puede ser la misma persona con otro celular. Revísalo antes de confirmar el descuento.">⚠ ' + esc(d) + '</span>' : '') +
+      (w ? '<span class="dup" title="Revisa su DNI antes de marcarlo como pagado.">⚠ ' + esc(w) + '</span>' : ''); };
   const spinText = (o) => 'Hola ' + o.customer.name.split(' ')[0] + ', ¡gracias por tu compra en Suplementos MQG! Ya puedes girar la ruleta con tu código ' + o.id + ' y este celular: ' + SHOP + '#ruleta';
   function ordersTable(list, compact) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Sede</th>' + (compact ? '' : '<th>Entrega</th><th>Pago</th><th>Detalle</th>') + '<th class="n">Total</th><th>Estado</th>' + (compact ? '' : '<th></th>') + '</tr></thead><tbody>' +
       (list.length ? list.map((o) => '<tr><td><b>' + esc(o.id) + '</b>' + (o.channel === 'tienda' ? '<br><span class="pill">Tienda</span>' : '') + '</td><td>' + fmtDate(o.date) + '</td>' +
-        '<td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.customer.phone) + ' · compra N° ' + (o.purchaseNumber || '—') + '</small>' + (compact ? '' : dup(o)) + '</td><td>' + esc(sedeName(o.sede)) + '</td>' +
+        '<td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.customer.phone) + (o.customer.dni ? ' · DNI ' + esc(o.customer.dni) : '') + ' · compra N° ' + (o.purchaseNumber || '—') + '</small>' + (compact ? '' : dup(o)) + '</td><td>' + esc(sedeName(o.sede)) + '</td>' +
         (compact ? '' : '<td>' + (o.mode === 'recojo' ? 'Recojo' : o.mode === 'tienda' ? 'En tienda' : 'Delivery<br><small class="muted">' + esc(o.address) + '</small>') + '</td><td>' + esc(o.payment) + '</td>' +
-          '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + '</ul></td>') +
+          '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + (it.kind === 'combo' && it.gift ? ' <small class="muted">(regalo: ' + esc(it.gift) + ')</small>' : '') + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + '</ul></td>') +
         '<td class="n"><b>' + money(o.total) + '</b></td>' +
-        '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + o.status + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + Object.keys(STATUS).map((s) => '<option' + (o.status === s ? ' selected' : '') + '>' + s + '</option>').join('') + '</select>' + (M.isOwner() && (o.updatedBy || o.createdBy) ? '<br><small class="muted">por ' + esc(o.updatedBy || o.createdBy) + '</small>' : '')) + '</td>' +
+        '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + stl(o.status) + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + stOpts(o.status) + '</select>' + (M.isOwner() && (o.updatedBy || o.createdBy) ? '<br><small class="muted">por ' + esc(o.updatedBy || o.createdBy) + '</small>' : '')) + '</td>' +
         (compact ? '' : '<td><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(o.customer.phone, o.status === 'entregado' && !o.spinUsed ? spinText(o) : '')) + '">' + (o.status === 'entregado' && !o.spinUsed ? 'Enviar giro' : 'WhatsApp') + '</a></td>') + '</tr>').join('')
         : '<tr><td colspan="10" class="empty-row">Aún no hay pedidos.</td></tr>') +
       '</tbody></table></div>';
@@ -408,7 +444,7 @@
     const s = e.target.closest('[data-ost]'); if (!s) return;
     if (s.value === 'cancelado' && !confirm('¿Cancelar el pedido ' + s.dataset.ost + '? Se devolverá el stock a la sede y se anulará el premio de ruleta que ganó con este pedido.')) { rerender(); return; }
     s.disabled = true;
-    Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then((r) => { if (r && r.notice) alert(r.notice); toast(s.value === 'entregado' ? 'Entregado ✓ Ya puede girar la ruleta' : 'Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
+    Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then((r) => { if (r && r.notice) alert(r.notice); toast(s.value === 'entregado' ? 'Pagado ✓ Ganó su sello y ya puede girar la ruleta' : 'Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
   });
 
   // venta presencial (suma a la tarjeta y habilita un giro)
@@ -416,28 +452,33 @@
     const t = e.target.closest('[data-instore]'); if (!t) return;
     openModal('<h3>Venta en tienda</h3><p>Suma un sello a la Tarjeta MQG (compras desde ' + money(M.stampMin()) + ') y habilita un giro de ruleta.</p><form class="form" id="isf">' +
       '<div class="row2"><label>Nombre<input name="name" required></label><label>Celular<input name="phone" required inputmode="numeric"></label></div>' +
-      '<div class="row2"><label>Sede<select name="sede">' + SEDES.filter(M.canSede).map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label>' +
-      '<label>Monto total (S/)<input name="total" type="number" min="0" step="0.5" required></label></div>' +
-      '<label>Pago<select name="payment">' + ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'].map((p) => '<option>' + p + '</option>').join('') + '</select></label>' +
+      '<div class="row2"><label>DNI <small class="muted">(junta sus sellos)</small><input name="dni" inputmode="numeric" maxlength="8" placeholder="8 números"></label>' +
+      '<label>Sede<select name="sede">' + SEDES.filter(M.canSede).map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label></div>' +
+      '<div class="row2"><label>Monto total (S/)<input name="total" type="number" min="0" step="0.5" required></label>' +
+      '<label>Pago<select name="payment">' + ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'].map((p) => '<option>' + p + '</option>').join('') + '</select></label></div>' +
       '<label>Detalle (opcional)<input name="detail" placeholder="Ej. Nitro Whey 1.1kg + creatina"></label>' +
       '<div id="isInfo" class="fine"></div><button class="btn btn--gold btn--sm">Registrar venta</button></form>');
     const f = $('#isf');
-f.phone.addEventListener('input', async () => {
-      const ph = f.phone.value;
-      if (!M.validPhone(ph)) { $('#isInfo').textContent = ''; return; }
+const look = async (key, fromDni) => {
       try {
-        const c = await M.staffCustomer(ph); if (M.normPhone(f.phone.value) !== c.phone) return;
+        const c = await M.staffCustomer(key);
+        if (fromDni ? M.normDni(f.dni.value) !== key : M.normPhone(f.phone.value) !== c.phone) return;
         if (c.name && !f.name.value) f.name.value = c.name;
+        if (fromDni && !M.validPhone(f.phone.value)) f.phone.value = c.phone;
+        if (!fromDni && c.dni && !f.dni.value) f.dni.value = c.dni;
         const l = c.loyaltyOpen ? null : M.loyaltyAt(c.stamps);
         $('#isInfo').innerHTML = 'Tiene ' + plural(c.stamps, 'sello') + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta si lleva ' + money(M.stampMin()) + ' o más.</b>' : '') + (c.rewards.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(c.rewards[0].prize.label) + '</b> (canjéalo en ' + (M.isOwner() ? 'Clientes' : 'Consultar cliente') + ' si lo usa).' : '');
-      } catch (er) { $('#isInfo').textContent = er.message; }
-    });
+      } catch (er) { $('#isInfo').textContent = fromDni ? 'DNI nuevo: se guardará con esta compra.' : er.message; }
+    };
+    f.phone.addEventListener('input', () => { if (M.validPhone(f.phone.value)) look(M.normPhone(f.phone.value), false); else $('#isInfo').textContent = ''; });
+    f.dni.addEventListener('input', () => { if (M.validDni(f.dni.value)) look(M.normDni(f.dni.value), true); });
 f.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (!M.validPhone(f.phone.value)) { toast('Celular inválido'); return; }
+      if (f.dni.value.trim() && !M.validDni(f.dni.value)) { toast('El DNI debe tener 8 números'); return; }
       if (f.dataset.busy) return; f.dataset.busy = '1';
       let order;
-      try { order = await M.storeSale({ name: f.name.value, phone: f.phone.value, sede: f.sede.value, total: Math.round((Number(f.total.value) || 0) * 100) / 100, payment: f.payment.value, detail: f.detail.value }); }
+      try { order = await M.storeSale({ name: f.name.value, phone: f.phone.value, sede: f.sede.value, total: Math.round((Number(f.total.value) || 0) * 100) / 100, payment: f.payment.value, detail: f.detail.value, dni: f.dni.value.trim() }); }
       catch (er) { delete f.dataset.busy; toast(er.message); return; }
       closeModal(); rerender();
       openModal('<h3>Venta registrada</h3><p>Comparte este código con el cliente para que gire la ruleta en la web:</p><div class="order-code">' + esc(order.id) + '</div>' +
@@ -449,21 +490,23 @@ f.addEventListener('submit', async (ev) => {
   // ================= CLIENTES =================
   let cq = '';
   views.clientes = function () {
-    if (!M.isOwner()) { main().innerHTML = '<div class="ph"><div><h2>Consultar cliente</h2><p>Busca por celular para ver su Tarjeta MQG y canjear premios de la ruleta en tienda.</p></div></div>' + lookupHTML(); bindLookup(); return; }
+    if (!M.isOwner()) { main().innerHTML = '<div class="ph"><div><h2>Consultar cliente</h2><p>Busca por celular o DNI para ver su Tarjeta MQG y canjear premios de la ruleta en tienda.</p></div></div>' + lookupHTML(); bindLookup(); return; }
     clientesOwner();
   };
   function lookupHTML() {
-    return '<div class="panel lookup"><form class="bar" id="lkf"><input name="phone" inputmode="numeric" maxlength="12" placeholder="Celular del cliente (9 dígitos)" value="' + esc(lk.phone) + '" required><button class="tbtn tbtn--gold">Buscar</button><button type="button" class="tbtn" data-instore>+ Venta en tienda</button></form><div id="lkr"></div></div>';
+    return '<div class="panel lookup"><form class="bar" id="lkf"><input name="phone" inputmode="numeric" maxlength="12" placeholder="Celular (9 dígitos) o DNI (8)" value="' + esc(lk.phone) + '" required><button class="tbtn tbtn--gold">Buscar</button><button type="button" class="tbtn" data-instore>+ Venta en tienda</button></form><div id="lkr"></div></div>';
   }
   const lk = { phone: '' };
   function bindLookup() {
     const go = async (phone) => {
       const box = $('#lkr'); if (!box) return;
-      if (!M.validPhone(phone)) { box.innerHTML = '<p class="fine">Escribe un celular válido de 9 dígitos.</p>'; return; }
-      lk.phone = M.normPhone(phone); box.innerHTML = '<p class="fine">Buscando…</p>';
+      if (!M.validPhone(phone) && !M.validDni(phone)) { box.innerHTML = '<p class="fine">Escribe un celular de 9 dígitos o un DNI de 8.</p>'; return; }
+      lk.phone = M.validPhone(phone) ? M.normPhone(phone) : M.normDni(phone); box.innerHTML = '<p class="fine">Buscando…</p>';
       let c; try { c = await M.staffCustomer(lk.phone); } catch (er) { box.innerHTML = '<p class="form__msg err">' + esc(er.message) + '</p>'; return; }
       const l = c.loyaltyOpen ? null : M.loyaltyAt(c.stamps), p = c.profile || {};
-      box.innerHTML = '<div class="lookup__card"><h3>' + esc(c.name || 'Cliente sin nombre') + ' <small class="muted">' + esc(c.phone) + '</small></h3>' +
+      const others = (c.phones || []).filter((x) => x !== c.phone);
+      box.innerHTML = '<div class="lookup__card"><h3>' + esc(c.name || 'Cliente sin nombre') + ' <small class="muted">' + esc(c.phone) + (c.dni ? ' · DNI ' + esc(c.dni) : '') + '</small></h3>' +
+        (others.length ? '<div class="fine">También compró con: ' + others.map(esc).join(', ') + '</div>' : '') +
         '<div>' + plural(c.stamps, 'sello') + ' · ' + stampsHTML(c.stamps) + ' · ' + plural(c.purchases, 'compra') + '</div>' +
         '<div>Próxima compra: ' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span> <span class="muted">desde ' + money(M.stampMin()) + '</span>' : '<span class="muted">' + (c.loyaltyOpen ? 'ya usa su descuento en un pedido en camino' : 'sin descuento de tarjeta') + '</span>') + '</div>' +
         (p.notes ? '<div class="note">' + esc(p.notes) + '</div>' : '') +
@@ -488,24 +531,28 @@ f.addEventListener('submit', async (ev) => {
     openModal('<h3>Ficha del cliente</h3><p>Buscando…</p>');
     let c; try { c = await M.staffCustomer(phone); } catch (er) { openModal('<h3>Ficha del cliente</h3><p class="form__msg err">' + esc(er.message) + '</p>'); return; }
     const p = c.profile || {}, b = p.birthday || '';
+    const others = (c.phones || []).filter((x) => x !== c.phone);
     openModal('<h3>' + esc(c.name || 'Cliente') + '</h3><p>' + esc(c.phone) + ' · ' + plural(c.stamps, 'sello') + ' ' + stampsHTML(c.stamps) + '</p>' +
-      '<form class="form" id="fif"><label>Nombre<input name="name" maxlength="60" value="' + esc(c.name || '') + '"></label>' +
+      (others.length ? '<p class="fine">Sus sellos se juntan por DNI con: ' + others.map(esc).join(', ') + '</p>' : '') +
+      '<form class="form" id="fif"><div class="row2"><label>Nombre<input name="name" maxlength="60" value="' + esc(c.name || '') + '"></label>' +
+      '<label>DNI<input name="dni" inputmode="numeric" maxlength="8" placeholder="8 números" value="' + esc(p.dni || c.dni || '') + '"></label></div>' +
       '<div class="row2"><label>Cumpleaños<span class="bday"><select name="bd" aria-label="Día"><option value="">Día</option>' + Array.from({ length: 31 }, (_, i) => i + 1).map((d) => '<option' + (b && Number(b.slice(3)) === d ? ' selected' : '') + '>' + d + '</option>').join('') + '</select>' +
       '<select name="bm" aria-label="Mes"><option value="">Mes</option>' + MESES.map((m, i) => '<option value="' + (i + 1) + '"' + (b && Number(b.slice(0, 2)) === i + 1 ? ' selected' : '') + '>' + m + '</option>').join('') + '</select></span></label>' +
       '<label>Objetivo<select name="goal"><option value="">Sin dato</option>' + Object.keys(GOALS).map((g) => '<option value="' + g + '"' + (p.goal === g ? ' selected' : '') + '>' + GOALS[g] + '</option>').join('') + '</select></label></div>' +
       '<label>Notas<textarea name="notes" maxlength="500" placeholder="Ej. Prefiere vainilla, entrena en la mañana">' + esc(p.notes || '') + '</textarea></label>' +
       '<label class="check"><input type="checkbox" name="consent"' + (p.consent ? ' checked' : '') + '> <span>Me dio permiso para escribirle promos y saludos por WhatsApp</span></label>' +
       '<div><button class="btn btn--gold btn--sm">Guardar ficha</button></div></form>' +
-      '<h4 class="hsub">Historial</h4>' + (c.history.length ? '<ul class="hist">' + c.history.map((o) => '<li><div><b>' + fmtDate(o.date) + ' · ' + esc(sedeName(o.sede)) + '</b><small>' + esc((o.items || []).join(', ')) + '</small></div><div class="n"><b>' + money(o.total) + '</b><small>' + (o.status === 'cancelado' ? 'cancelado' : o.stamp === false ? 'sin sello' : o.status === 'entregado' ? '+1 sello' : o.status) + '</small></div></li>').join('') + '</ul>' : '<p class="fine">Sin compras' + (M.isOwner() ? '' : ' en tu sede') + '.</p>') +
+      '<h4 class="hsub">Historial</h4>' + (c.history.length ? '<ul class="hist">' + c.history.map((o) => '<li><div><b>' + fmtDate(o.date) + ' · ' + esc(sedeName(o.sede)) + '</b><small>' + esc((o.items || []).join(', ')) + '</small></div><div class="n"><b>' + money(o.total) + '</b><small>' + (o.status === 'cancelado' ? 'cancelado' : o.stamp === false ? 'sin sello' : o.status === 'entregado' ? '+1 sello' : stl(o.status)) + (o.phone && o.phone !== c.phone ? ' · ' + esc(o.phone) : '') + '</small></div></li>').join('') + '</ul>' : '<p class="fine">Sin compras' + (M.isOwner() ? '' : ' en tu sede') + '.</p>') +
       (M.isOwner() ? '<h4 class="hsub">Cambió de número</h4><form class="bar" id="mvf"><input name="to" inputmode="numeric" maxlength="12" placeholder="Celular nuevo" required><button class="tbtn">Pasar todo al nuevo</button></form><p class="fine">Pasa sus compras, sellos, premios y ficha. Si el número nuevo ya tiene compras, se suman.</p>' : ''));
     $('#fif').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target; if (f.dataset.busy) return;
       const d = f.bd.value, m = f.bm.value;
       if (!!d !== !!m) { toast('Elige el día y el mes del cumpleaños'); return; }
       if (d && Number(d) > [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]) { toast('Ese día no existe en ' + MESES[m - 1]); return; }
+      if (f.dni.value.trim() && !M.validDni(f.dni.value)) { toast('El DNI debe tener 8 números'); return; }
       f.dataset.busy = '1';
       try {
-        await M.saveCustomer({ phone: c.phone, name: f.name.value.trim(), birthday: d ? String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '', goal: f.goal.value, notes: f.notes.value.trim(), consent: f.consent.checked });
+        await M.saveCustomer({ phone: c.phone, name: f.name.value.trim(), dni: M.normDni(f.dni.value), birthday: d ? String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '', goal: f.goal.value, notes: f.notes.value.trim(), consent: f.consent.checked });
         closeModal(); toast('Ficha guardada ✓'); if (tab === 'clientes') rerender();
       } catch (er) { delete f.dataset.busy; toast(er.message); }
     });
@@ -554,14 +601,14 @@ f.addEventListener('submit', async (ev) => {
   function clientesOwner() {
     const st = db().settings;
     let list = M.customers();
-    if (cq) list = list.filter((c) => (c.name + ' ' + c.phone).toLowerCase().includes(cq.toLowerCase()));
-    main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Suma un sello cada compra entregada desde ' + money(M.stampMin()) + '.</p></div>' +
-      '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre o celular" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="clients">Exportar CSV</button></div></div>' +
+    if (cq) list = list.filter((c) => (c.name + ' ' + c.phone + ' ' + (c.dni || '')).toLowerCase().includes(cq.toLowerCase()));
+    main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Suma un sello cada compra pagada desde ' + money(M.stampMin()) + '.</p></div>' +
+      '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre, celular o DNI" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="clients">Exportar CSV</button></div></div>' +
       '<div class="grid2 grid2--top">' + lookupHTML() + todayHTML() + '</div><h3 class="sub">Todos los clientes</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Sede</th><th class="n">Compras</th><th>Tarjeta</th><th>Próxima compra</th><th class="n">Total</th><th>Premios</th><th>Última</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((c) => {
         const l = c.loyalty; const rw = M.pendingRewards(c.phone);
-        return '<tr><td class="pname"><b>' + esc(c.name) + '</b><small>' + esc(c.phone) + '</small></td><td>' + esc(sedeName(c.sede)) + '</td><td class="n">' + c.orders + '</td>' +
+        return '<tr><td class="pname"><b>' + esc(c.name) + '</b><small>' + esc(c.phone) + (c.dni ? ' · DNI ' + esc(c.dni) : '') + '</small></td><td>' + esc(sedeName(c.sede)) + '</td><td class="n">' + c.orders + '</td>' +
           '<td title="' + plural(c.stamps, 'sello') + '">' + stampsHTML(c.stamps) + '</td>' +
           '<td>' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span>' : '<span class="muted">—</span>') + '</td>' +
           '<td class="n">' + money(c.spent) + '</td><td>' + (rw.length ? '<span class="pill pill--ok">' + rw.length + ' pendiente' + (rw.length > 1 ? 's' : '') + '</span>' : '<span class="muted">—</span>') + '</td>' +
@@ -725,8 +772,8 @@ f.addEventListener('submit', async (ev) => {
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     let rows = [];
     if (kind === 'raffle') { rows.push(['Nombre', 'Apellido', 'Celular', 'Sede', 'Mes', 'Fecha']); db().raffle.filter((r) => r.month === rmonth).forEach((r) => rows.push([r.nombre, r.apellido, r.phone, sedeName(r.sede), r.month, r.date])); }
-    if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Total', 'Estado']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name).join(' | '), o.gifts.join(' | '), o.total, o.status])); }
-    if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'Sede', 'Compras', 'Sellos', 'Total gastado', 'Última compra', 'Cumpleaños', 'Objetivo', 'Permiso WhatsApp', 'Notas']); M.customers().forEach((c) => rows.push([c.name, c.phone, sedeName(c.sede), c.orders, c.stamps, c.spent, c.last, bdayText(c.profile.birthday), GOALS[c.profile.goal] || '', c.profile.consent ? 'Sí' : 'No', c.profile.notes || ''])); }
+    if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'DNI', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Total', 'Estado']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, o.customer.dni || '', sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name).join(' | '), o.gifts.join(' | '), o.total, stl(o.status)])); }
+    if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'DNI', 'Sede', 'Compras', 'Sellos', 'Total gastado', 'Última compra', 'Cumpleaños', 'Objetivo', 'Permiso WhatsApp', 'Notas']); M.customers().forEach((c) => rows.push([c.name, c.phone, c.dni || '', sedeName(c.sede), c.orders, c.stamps, c.spent, c.last, bdayText(c.profile.birthday), GOALS[c.profile.goal] || '', c.profile.consent ? 'Sí' : 'No', c.profile.notes || ''])); }
     download('mqg-' + kind + '.csv', '﻿' + rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
   }
 

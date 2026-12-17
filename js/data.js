@@ -129,7 +129,8 @@ window.MQG_DEFAULTS = (function () {
   ];
 
   // Promos y regalos de ejemplo (editables en el panel)
-  const PROMO = { p68: 119, p58: 209, p24: 339, p17: 215, p93: 135, p75: 125, p84: 379, p63: 95 };
+  // precio rebajado por producto (vacío: se vende al precio regular de la foto)
+  const PROMO = {};
   const GIFT = {
     p24: 'Shaker MQG', p26: 'Shaker MQG', p58: 'Shaker MQG', p67: 'Shaker MQG', p84: 'Shaker MQG',
     p85: 'Shaker MQG', p94: 'Shaker MQG', p08: 'Shaker MQG', p17: 'Barra Warrior Crunch',
@@ -193,16 +194,16 @@ window.MQG_DEFAULTS = (function () {
     }
   };
 
+  // igual a la ruleta física de la tienda (en el orden de las agujas del reloj, desde arriba)
   const prizes = [
-    { id: 'z1', label: '5% OFF', type: 'pct', value: 5, weight: 26, color: '#FFC21A' },
-    { id: 'z2', label: 'Barra proteica', type: 'gift', value: 'Barra Warrior Raw', weight: 18, color: '#1B1B1F' },
-    { id: 'z3', label: '10% OFF', type: 'pct', value: 10, weight: 12, color: '#2D6BFF' },
-    { id: 'z4', label: 'S/ 10 OFF', type: 'amt', value: 10, weight: 14, color: '#1B1B1F' },
-    { id: 'z5', label: 'Shaker MQG', type: 'gift', value: 'Shaker MQG', weight: 10, color: '#FF4D2E' },
-    { id: 'z6', label: '7% OFF', type: 'pct', value: 7, weight: 12, color: '#1B1B1F' },
-    { id: 'z7', label: 'Delivery gratis', type: 'ship', value: 0, weight: 6, color: '#FFC21A' },
-    { id: 'z8', label: '15% OFF', type: 'pct', value: 15, weight: 2, color: '#1B1B1F' },
-    { id: 'z9', label: 'Sigue participando', type: 'none', value: 0, weight: 25, color: '#2A2A30' }
+    { id: 'w1', label: '¡Perdiste!', type: 'none', value: 0, weight: 20, color: '#14161C' },
+    { id: 'w2', label: 'Vuelve a intentarlo', type: 'retry', value: 0, weight: 14, color: '#F3F3F1' },
+    { id: 'w3', label: '10% dscto.', type: 'pct', value: 10, weight: 10, color: '#14161C' },
+    { id: 'w4', label: 'Straps', type: 'gift', value: 'Straps', weight: 6, color: '#F3F3F1' },
+    { id: 'w5', label: '5% dscto.', type: 'pct', value: 5, weight: 20, color: '#14161C' },
+    { id: 'w6', label: 'Perdiste', type: 'none', value: 0, weight: 20, color: '#F3F3F1' },
+    { id: 'w7', label: '15% dscto.', type: 'pct', value: 15, weight: 3, color: '#14161C' },
+    { id: 'w8', label: 'Botella XB', type: 'gift', value: 'Botella X-B', weight: 7, color: '#F3F3F1' }
   ];
 
   const settings = {
@@ -212,6 +213,16 @@ window.MQG_DEFAULTS = (function () {
     stampMin: 50,           // compra mínima (S/) para ganar sello y usar el descuento de la tarjeta
     theme: 'auto',          // decoración navideña: auto (1 dic – 6 ene) | navidad | normal
     wheelNone: true,
+    // promos de verano: cada proteína con el quemador que elija el cliente.
+    // precio = proteína + quemador − descuento del quemador − céntimos (S/ 300 − 30 − 0.10 = S/ 269.90)
+    combo: {
+      active: true,
+      title: 'Proteína + quemador',
+      proteins: ['p94', 'p73', 'p84', 'p77', 'p69', 'p68', 'p71', 'p67', 'p65', 'p70', 'p66', 'p63', 'p62', 'p58', 'p61', 'p07', 'p08', 'p02', 'p05'],
+      burners: [{ id: 'p75', off: 30, us: true }, { id: 'p88', off: 30, us: true }, { id: 'p86', off: 30, us: true }, { id: 'p87', off: 30, us: true }, { id: 'p33', off: 15 }],   // us: quemador americano
+      gifts: ['Shaker MQG', 'Straps', 'Porta proteína'],
+      cents: 0.1
+    },
     loyalty5: 10,           // % en la 5ta compra
     loyalty10: 15,          // % en la 10ma compra
     instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',

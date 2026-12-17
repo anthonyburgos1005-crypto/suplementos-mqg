@@ -53,7 +53,7 @@
 .xmas .stampcard .progress { background: rgba(0, 0, 0, .35); }
 .xmas .stampcard__top small { color: #E3C3BF; }
 .xmas .stampcard .stamp:not(.stamp--done):not(.stamp--reward):not(.stamp--next) { border-color: rgba(255, 241, 214, .35); color: #D9B4B0; }
-.xmas .wheel-wrap canvas { box-shadow: 0 0 0 10px #14241D, 0 0 0 12px rgba(255, 194, 26, .6), 0 30px 80px -20px rgba(200, 32, 43, .5); }
+.xmas .wheel-wrap canvas { box-shadow: 0 0 0 4px #0E1733, 0 0 0 6px rgba(255, 194, 26, .7), 0 30px 80px -20px rgba(200, 32, 43, .5); }
 
 @media (max-width: 900px) {
   .xmas .hero__slides::after { background: linear-gradient(180deg, rgba(7, 16, 12, .15) 0%, rgba(7, 16, 12, .55) 45%, rgba(7, 16, 12, .92) 80%); }
