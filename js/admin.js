@@ -733,7 +733,7 @@ f.addEventListener('submit', async (ev) => {
       '<label>Tarjeta: 5ta compra (%)<input name="loyalty5" type="number" min="0" max="50" value="' + st.loyalty5 + '"></label>' +
       '<label>Tarjeta: 10ma compra (%)<input name="loyalty10" type="number" min="0" max="50" value="' + st.loyalty10 + '"></label>' +
       '<label>Compra mínima para ganar sello (S/)<input name="stampMin" type="number" min="0" step="1" value="' + st.stampMin + '"></label>' +
-      '<label style="grid-column:span 2">Decoración de temporada<select name="theme">' + [['auto', 'Automática: Navidad del 1 dic al 6 ene y Verano del 7 ene al 31 mar'], ['verano', 'Verano siempre'], ['navidad', 'Navidad siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+      '<label style="grid-column:span 2">Decoración de temporada<select name="theme">' + [['auto', 'Automática: Verano del 1 dic al 31 mar'], ['verano', 'Verano siempre'], ['navidad', 'Navidad siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
       '<p class="fine">La compra mínima también vale para usar el descuento de la tarjeta. Con 0, toda compra suma. El cambio vale para las compras nuevas.</p>' +
       '<label>Instagram<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
       (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +

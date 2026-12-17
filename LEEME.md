@@ -45,7 +45,7 @@
 - **Sorteo:** un celular por mes. En el panel se sortea el ganador y se exporta a CSV.
 - **Cancelar un pedido** devuelve el stock y el premio usado, y anula el premio que ganó con ese pedido si todavía no lo usó.
 - **Ficha del cliente** (Clientes → Ficha): cumpleaños, objetivo, notas, permiso para escribirle, historial y cambio de número (solo dueño).
-- **Decoración de temporada** (Configuración): automática, Navidad del 1 de diciembre al 6 de enero y Verano del 7 de enero al 31 de marzo. Para verla en otra fecha: `?tema=navidad` o `?tema=verano` al final de la dirección.
+- **Decoración de temporada** (Configuración): automática, Verano del 1 de diciembre al 31 de marzo (la Navidad solo si eliges “Navidad siempre”). Para verla en otra fecha: `?tema=navidad` o `?tema=verano` al final de la dirección.
 
 ## Archivos
 - `index.html`, `css/styles.css`, `js/app.js`: tienda

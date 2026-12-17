@@ -1,6 +1,6 @@
 /* Suplementos MQG — decoración de temporada (Navidad y Verano).
    Se controla en Panel → Configuración → Decoración de temporada:
-   · auto: Navidad del 1 de diciembre al 6 de enero y Verano del 7 de enero al 31 de marzo
+   · auto: Verano del 1 de diciembre al 31 de marzo (la página se lanza en verano)
    · navidad / verano: siempre esa · normal: apagada
    Para verlo en cualquier fecha: agrega ?tema=navidad, ?tema=verano o ?tema=normal a la dirección.
    Se carga en el <head> para que la página ya aparezca con el color correcto. */
@@ -11,9 +11,8 @@
   let season = '';   // '' | 'navidad' | 'verano'
 
   function auto(d) {
-    const m = d.getMonth(), day = d.getDate();
-    if (m === 11 || (m === 0 && day <= 6)) return 'navidad';
-    if (m <= 2) return 'verano';
+    const m = d.getMonth();
+    if (m === 11 || m <= 2) return 'verano';
     return '';
   }
   function decide(theme) {
