@@ -13,7 +13,8 @@
   const sel = document.getElementById('sedeSel');
   if (sel) { sel.value = sedeQ; sel.onchange = () => { const u = new URLSearchParams(location.search); if (sel.value) u.set('sede', sel.value); else u.delete('sede'); location.search = u.toString(); }; }
 
-  const web = location.origin + location.pathname.replace(/catalogo\.html$/, '');
+  // la dirección web solo se imprime con dominio propio (no la de github.io)
+  const web = /github\.io|localhost|127\.0\.0\.1/.test(location.hostname) ? '' : (location.host + location.pathname.replace(/catalogo\.html$/, '')).replace(/\/$/, '');
   const date = new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
   const phone = (w) => { const d = String(w || '').replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, ''); return d.length === 9 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : d; };
   const real = (k, f) => { const v = (M.db.sedes[k] || {})[f]; const def = ((D.sedes || {})[k] || {})[f]; return v && v !== def && !/por confirmar/i.test(v) ? v : ''; };
@@ -53,7 +54,7 @@
       '<div class="cv__pics">' + pick.map((p, i) => '<img class="cv__pic cv__pic--' + i + '" src="' + esc(p.thumb) + '" alt="">').join('') + '</div>' +
       '<ul class="cv__perks">' + perks.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
       contact('ct--cover') +
-      '<div class="cv__foot"><span>Pide por la web: <b>' + esc(web.replace(/^https?:\/\//, '')) + '</b></span><span>Precios al ' + esc(date) + ' · Sujetos a stock de cada sede</span></div></section>';
+      '<div class="cv__foot"><span>' + (web ? 'Pide por la web: <b>' + esc(web) + '</b>' : 'Pide por nuestra web o por WhatsApp') + '</span><span>Precios al ' + esc(date) + ' · Sujetos a stock de cada sede</span></div></section>';
   }
 
   // ---------- promos ----------
@@ -99,7 +100,7 @@
   }
 
   function close() {
-    return '<section class="pg pg--flow end"><div class="end__box"><img src="img/logo.jpg" alt=""><div><h2>¿Cómo pedir?</h2><ol><li>Entra a <b>' + esc(web.replace(/^https?:\/\//, '')) + '</b> o escríbenos por WhatsApp.</li><li>Elige tu sede, arma tu carrito y envía tu pedido.</li><li>Paga como quieras: Yape, Plin, efectivo, tarjeta o contra entrega.</li></ol>' +
+    return '<section class="pg pg--flow end"><div class="end__box"><img src="img/logo.jpg" alt=""><div><h2>¿Cómo pedir?</h2><ol><li>' + (web ? 'Entra a <b>' + esc(web) + '</b>' : 'Entra a nuestra <b>página web</b>') + ' o escríbenos por WhatsApp.</li><li>Elige tu sede, arma tu carrito y envía tu pedido.</li><li>Paga como quieras: Yape, Plin, efectivo, tarjeta o contra entrega.</li></ol>' +
       '<p>Cada compra pagada suma un sello en tu <b>Tarjeta MQG</b> y te da <b>1 giro en la ruleta</b>.</p></div></div>' + contact('ct--end') + '</section>';
   }
 

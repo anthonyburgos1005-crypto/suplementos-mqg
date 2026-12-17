@@ -14,7 +14,8 @@
       '<div class="hd__r"><b>Suplementos MQG</b><span>WhatsApp +' + esc(wa.slice(0, 2)) + ' ' + esc(wa.slice(2, 5)) + ' ' + esc(wa.slice(5, 8)) + ' ' + esc(wa.slice(8)) + '</span>' +
       '<span>Delivery Moquegua ' + (fee('moquegua') ? money(fee('moquegua')) : 'gratis') + ' · Ilo ' + (fee('ilo') ? money(fee('ilo')) : 'gratis') + '</span><span>Precios al ' + esc(date) + '</span></div></header>';
   }
-  const foot = () => '<footer class="ft">Pide en <b>' + esc(location.origin + location.pathname.replace(/imprimir\.html$/, '')) + '</b> · Cada compra pagada suma un sello en tu Tarjeta MQG y un giro en la ruleta. Precios sujetos a stock de cada sede.</footer>';
+  const web = /github\.io|localhost|127\.0\.0\.1/.test(location.hostname) ? '' : (location.host + location.pathname.replace(/imprimir\.html$/, '')).replace(/\/$/, '');
+  const foot = () => '<footer class="ft">' + (web ? 'Pide en <b>' + esc(web) + '</b>' : 'Pide por nuestra web o por WhatsApp') + ' · Cada compra pagada suma un sello en tu Tarjeta MQG y un giro en la ruleta. Precios sujetos a stock de cada sede.</footer>';
 
   function productos() {
     const pct = Number(M.db.settings.firstPct) || 0;
