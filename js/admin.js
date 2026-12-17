@@ -132,6 +132,7 @@
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs06 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 06_redondeo.sql (SQL Editor → Run) para que las promos de verano terminen en 9.90 (ej. S/ 409.90). Luego recarga esta página.</div>' : '') +
       (M.needs05 && !M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 05_promos_dni.sql (SQL Editor → Run) para activar las promos de proteína + quemador, el DNI y la ruleta de la tienda. Luego recarga esta página.</div>' : '') +
       (M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 04_fidelidad.sql (SQL Editor → Run) para activar la ficha de clientes, la compra mínima para sellos y la ruleta al entregar.</div>' : '') +
       '<div class="kpis">' +
@@ -286,7 +287,7 @@
       if (f.active.checked && (!ids.length || !prots.length)) { toast('Marca al menos un quemador y una proteína'); return; }
       st.combo = { active: f.active.checked, title: old.title || 'Proteína + quemador', proteins: prots,
         burners: ids.map((id) => ({ id, off: Math.max(0, Number(f['off-' + id].value) || 0), us: f['us-' + id].checked })),
-        gifts, cents: Math.min(0.99, Math.max(0, Number(f.cents.value) || 0)) };
+        gifts, cents: Math.min(0.99, Math.max(0, Number(f.cents.value) || 0)), round: f.round.value === '9.90' ? '9.90' : '' };
       M.save(); toast('Promos de verano guardadas ✓'); views.packs();
     });
   };
@@ -296,17 +297,19 @@
     const has = (id) => (cb.proteins || []).includes(id), bOf = (id) => (cb.burners || []).find((b) => b.id === id);
     const prots = db().products.filter((p) => ['aisladas', 'whey'].includes(p.cat) || has(p.id));
     const burners = db().products.filter((p) => p.cat === 'quemadores' || bOf(p.id));
-    const ex = burners.find((p) => bOf(p.id) && bOf(p.id).us) || burners.find((p) => bOf(p.id)) || burners[0], pr = prots.find((p) => has(p.id) && p.price >= 250) || prots.find((p) => has(p.id)) || prots[0];
-    const exOff = ex ? (bOf(ex.id) ? Number(bOf(ex.id).off) || 0 : 30) : 30, cents = cb.cents != null ? Number(cb.cents) : 0.1;
+    const ex = burners.find((p) => bOf(p.id) && bOf(p.id).us) || burners.find((p) => bOf(p.id)) || burners[0], pr = prots.find((p) => p.id === 'p94' && has(p.id)) || prots.find((p) => has(p.id) && p.price >= 250) || prots.find((p) => has(p.id)) || prots[0];
+    const exOff = ex ? (bOf(ex.id) ? Number(bOf(ex.id).off) || 0 : 30) : 30, cents = cb.cents != null ? Number(cb.cents) : 0.1, r990 = cb.round === '9.90' && M.has06();
     return '<div class="panel"><h3>Promos de verano: proteína + quemador</h3>' +
-      (M.has05() ? '' : '<div class="note note--warn">Para que salgan en la tienda falta ejecutar 05_promos_dni.sql en Supabase.</div>') +
+      (M.has05() ? (M.has06() ? '' : '<div class="note note--warn">Para redondear a precios que terminan en 9.90 falta ejecutar 06_redondeo.sql en Supabase. Mientras tanto se restan los céntimos.</div>') : '<div class="note note--warn">Para que salgan en la tienda falta ejecutar 05_promos_dni.sql en Supabase.</div>') +
       '<form class="form" id="cbf"><label class="check"><input type="checkbox" name="active"' + (cb.active !== false && cb.proteins && cb.proteins.length ? ' checked' : '') + '> <span>Mostrar estas promos en la tienda</span></label>' +
-      '<p class="fine">Cada proteína marcada sale con un selector de quemador. Precio = proteína + quemador − descuento del quemador − céntimos' +
-      (ex && pr ? '. Ej.: ' + money(pr.price) + ' + ' + money(ex.price) + ' − ' + money(exOff) + ' − ' + money(cents) + ' = <b>' + money(Math.round((pr.price + ex.price - exOff - cents) * 100) / 100) + '</b>' : '') + '.</p>' +
+      '<p class="fine">Cada proteína marcada sale con un selector de quemador. Precio = proteína + quemador − descuento del quemador' + (r990 ? ', llevado al precio terminado en 9.90 más cercano' : ' − céntimos') +
+      (ex && pr ? '. Ej.: ' + money(pr.price) + ' + ' + money(ex.price) + ' = ' + money(pr.price + ex.price) + ' − ' + money(exOff) + ' = ' + money(pr.price + ex.price - exOff) + ' → <b>' + money(M.comboPrice(pr.price + ex.price, exOff, cb)) + '</b>' : '') + '.</p>' +
       '<h4 class="hsub">Quemadores</h4><div class="cb-burners">' + burners.map((p) => { const b = bOf(p.id); return '<div class="cb-b"><label class="check"><input type="checkbox" name="b" value="' + esc(p.id) + '"' + (b ? ' checked' : '') + '> <span><b>' + esc(p.name) + '</b><br><small class="muted">' + esc(p.brand) + ' · ' + money(p.price) + '</small></span></label>' +
         '<label>Descuento S/<input type="number" min="0" step="0.5" name="off-' + esc(p.id) + '" value="' + (b ? b.off : 30) + '"></label><label class="check"><input type="checkbox" name="us-' + esc(p.id) + '"' + (b && b.us ? ' checked' : '') + '> <span>Americano</span></label></div>'; }).join('') + '</div>' +
       '<h4 class="hsub">Proteínas (' + (cb.proteins || []).length + ' en promo)</h4><div class="cb-prots">' + prots.map((p) => '<label class="check"><input type="checkbox" name="p" value="' + esc(p.id) + '"' + (has(p.id) ? ' checked' : '') + '> <span>' + esc(p.name) + ' <small class="muted">· ' + esc(p.detail) + ' · ' + money(p.price) + '</small></span></label>').join('') + '</div>' +
-      '<div class="row2"><label>Regalos a escoger (separados por coma)<input name="gifts" maxlength="200" value="' + esc((cb.gifts || []).join(', ')) + '"></label><label>Céntimos que se restan (S/)<input name="cents" type="number" min="0" max="0.99" step="0.01" value="' + cents + '"></label></div>' +
+      '<label>Regalos a escoger (separados por coma)<input name="gifts" maxlength="200" value="' + esc((cb.gifts || []).join(', ')) + '"></label>' +
+      '<div class="row2"><label>Redondeo del precio<select name="round">' + (M.has06() || cb.round === '9.90' ? '<option value="9.90"' + (cb.round === '9.90' ? ' selected' : '') + '>Terminar en 9.90 (el más cercano: 408 → 409.90)</option>' : '') + '<option value=""' + (cb.round === '9.90' ? '' : ' selected') + '>Restar céntimos (408 → 407.90)</option></select></label>' +
+      '<label>Céntimos que se restan (S/)<input name="cents" type="number" min="0" max="0.99" step="0.01" value="' + cents + '"></label></div>' +
       '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a></div></form></div>';
   }
   document.addEventListener('click', (e) => {
@@ -730,7 +733,7 @@ f.addEventListener('submit', async (ev) => {
       '<label>Tarjeta: 5ta compra (%)<input name="loyalty5" type="number" min="0" max="50" value="' + st.loyalty5 + '"></label>' +
       '<label>Tarjeta: 10ma compra (%)<input name="loyalty10" type="number" min="0" max="50" value="' + st.loyalty10 + '"></label>' +
       '<label>Compra mínima para ganar sello (S/)<input name="stampMin" type="number" min="0" step="1" value="' + st.stampMin + '"></label>' +
-      '<label style="grid-column:span 2">Decoración navideña<select name="theme">' + [['auto', 'Automática (del 1 de diciembre al 6 de enero)'], ['navidad', 'Encendida siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+      '<label style="grid-column:span 2">Decoración de temporada<select name="theme">' + [['auto', 'Automática: Navidad del 1 dic al 6 ene y Verano del 7 ene al 31 mar'], ['verano', 'Verano siempre'], ['navidad', 'Navidad siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
       '<p class="fine">La compra mínima también vale para usar el descuento de la tarjeta. Con 0, toda compra suma. El cambio vale para las compras nuevas.</p>' +
       '<label>Instagram<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
       (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +

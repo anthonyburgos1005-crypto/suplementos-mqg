@@ -5,7 +5,8 @@
 --  ejecutar 01, 02 o 04, ejecuta este otra vez al final.
 --
 --  · Promos proteína + quemador: el cliente elige el quemador y su regalo.
---    Precio = proteína + quemador − descuento del quemador − S/ 0.10.
+--    Precio = proteína + quemador − descuento del quemador, llevado al
+--    precio terminado en 9.90 más cercano (299 + 139 − 30 = 408 → 409.90).
 --  · DNI: junta los sellos de la misma persona aunque cambie de celular.
 --  · El 5 % de la 1ra compra web se aplica a los productos por unidad.
 --  · Ruleta: "Vuelve a intentarlo" da otro giro (máximo 3 por pedido).
@@ -15,8 +16,8 @@
 
 -- ---------- ajustes (solo la primera vez) ----------
 update public.catalog c set data = jsonb_set(c.data, '{settings}', coalesce(c.data->'settings', '{}'::jsonb)
-    || case when c.data->'settings' ? 'combo' then '{}'::jsonb else jsonb_build_object('combo', '{"active":true,"title":"Proteína + quemador","proteins":["p94","p73","p84","p77","p69","p68","p71","p67","p65","p70","p66","p63","p62","p58","p61","p07","p08","p02","p05"],"burners":[{"id":"p75","off":30,"us":true},{"id":"p88","off":30,"us":true},{"id":"p86","off":30,"us":true},{"id":"p87","off":30,"us":true},{"id":"p33","off":15}],"gifts":["Shaker MQG","Straps","Porta proteína"],"cents":0.1}'::jsonb) end
-    || '{"v05": true}'::jsonb)
+    || case when c.data->'settings' ? 'combo' then '{}'::jsonb else jsonb_build_object('combo', '{"active":true,"title":"Proteína + quemador","proteins":["p94","p73","p84","p77","p69","p68","p71","p67","p65","p70","p66","p63","p62","p58","p61","p07","p08","p02","p05"],"burners":[{"id":"p75","off":30,"us":true},{"id":"p88","off":30,"us":true},{"id":"p86","off":30,"us":true},{"id":"p87","off":30,"us":true},{"id":"p33","off":15}],"gifts":["Shaker MQG","Straps","Porta proteína"],"cents":0.1,"round":"9.90"}'::jsonb) end
+    || '{"v05": true, "v06": true}'::jsonb)
  where id = 1;
 update public.catalog c set data = jsonb_set(jsonb_set(c.data, '{prizes}', '[{"id":"w1","label":"¡Perdiste!","type":"none","value":0,"weight":20,"color":"#14161C"},{"id":"w2","label":"Vuelve a intentarlo","type":"retry","value":0,"weight":14,"color":"#F3F3F1"},{"id":"w3","label":"10% dscto.","type":"pct","value":10,"weight":10,"color":"#14161C"},{"id":"w4","label":"Straps","type":"gift","value":"Straps","weight":6,"color":"#F3F3F1"},{"id":"w5","label":"5% dscto.","type":"pct","value":5,"weight":20,"color":"#14161C"},{"id":"w6","label":"Perdiste","type":"none","value":0,"weight":20,"color":"#F3F3F1"},{"id":"w7","label":"15% dscto.","type":"pct","value":15,"weight":3,"color":"#14161C"},{"id":"w8","label":"Botella XB","type":"gift","value":"Botella X-B","weight":7,"color":"#F3F3F1"}]'::jsonb), '{settings,wheelStore}', 'true'::jsonb)
  where id = 1 and not coalesce((c.data->'settings'->>'wheelStore')::boolean, false);
@@ -73,6 +74,22 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- precio del carrito (misma lógica que la página) ----------
+-- ---------- precio de la promo proteína + quemador ----------
+-- round = '9.90': se lleva al precio terminado en 9.90 más cercano (438 − 30 = 408 → 409.90)
+-- si no: proteína + quemador − descuento − céntimos
+create or replace function public.mqg_combo_price(p_reg numeric, p_off numeric, p_cb jsonb) returns numeric
+language plpgsql immutable set search_path = public as $$
+declare v numeric := p_reg - coalesce(p_off, 0); r numeric;
+begin
+  if coalesce(p_cb->>'round', '') = '9.90' then
+    r := round((v - 9.9) / 10) * 10 + 9.9;
+    if r >= p_reg then r := v; end if;
+  else
+    r := v - coalesce((p_cb->>'cents')::numeric, 0);
+  end if;
+  return greatest(0, round(r, 2));
+end $$;
+
 create or replace function public.mqg_quote(p_cart jsonb, p_sede text, p_mode text, p_phone text, p_dni text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -114,7 +131,7 @@ begin
       g := c->>'gift';
       if g is null or not coalesce(cb->'gifts', '[]'::jsonb) ? g then g := coalesce(cb->'gifts'->>0, ''); end if;
       reg := (p->>'price')::numeric + (b->>'price')::numeric;
-      u := greatest(0, reg - coalesce((bz->>'off')::numeric, 0) - coalesce((cb->>'cents')::numeric, 0));
+      u := public.mqg_combo_price(reg, (bz->>'off')::numeric, cb);
       lines := lines || jsonb_build_object('kind', 'combo', 'id', p->>'id', 'burner', b->>'id', 'gift', g,
         'name', 'Promo ' || (p->>'name') || ' + ' || (b->>'name'), 'detail', coalesce(p->>'detail', ''),
         'qty', q, 'unit', u, 'regular', reg, 'items', jsonb_build_array(p->>'id', b->>'id'));
@@ -487,5 +504,6 @@ revoke all on function public.mqg_stamps(text) from public, anon, authenticated;
 revoke all on function public.mqg_loyalty_open_d(text, text) from public, anon, authenticated;
 revoke all on function public.mqg_loyalty_open(text) from public, anon, authenticated;
 revoke all on function public.mqg_purchases_d(text, text) from public, anon, authenticated;
+revoke all on function public.mqg_combo_price(numeric, numeric, jsonb) from public, anon, authenticated;
 revoke all on function public.mqg_quote(jsonb, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.mqg_quote(jsonb, text, text, text) from public, anon, authenticated;

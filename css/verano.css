@@ -1,0 +1,115 @@
+/* Suplementos MQG — modo verano. Todo depende de la clase "summer" en <html>
+   (la pone js/navidad.js del 7 de enero al 31 de marzo, o desde el panel).
+   Sin esa clase, este archivo no cambia nada. */
+.vdeco { display: none; }
+.summer {
+  --bg: #071116; --bg-2: #0A171D; --surface: #0F1F26; --surface-2: #16303A; --line: #23414C;
+  --muted: #A9BEC4; --dim: #7C949B; --hot: #FF6B4A;
+  --scoral: #FF6B4A; --steal: #13B5AA; --ssand: #FFF4DC; --sdeep: #2A0E05;
+}
+
+/* cinta superior: atardecer */
+.summer .ticker { background: linear-gradient(90deg, #FF6B4A, #FF9F0A 30%, #FFC21A 50%, #FF9F0A 70%, #FF6B4A); color: var(--sdeep); }
+.summer .ticker__track span::before { content: '☀'; }
+
+/* sol en el logo */
+.summer .nav { background: rgba(7, 17, 22, .86); }
+.summer .nav .brand__pic::after { content: ''; position: absolute; right: -9px; top: -9px; width: 22px; height: 22px; pointer-events: none; animation: vspin 14s linear infinite;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg stroke='%23FFC21A' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M20 2v6M20 32v6M2 20h6M32 20h6M7.3 7.3l4.2 4.2M28.5 28.5l4.2 4.2M7.3 32.7l4.2-4.2M28.5 11.5l4.2-4.2'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='8.500' fill='%23FFC21A' stroke='%23071116' stroke-width='1.500'/%3E%3C/svg%3E") center / contain no-repeat; }
+@keyframes vspin { to { transform: rotate(360deg); } }
+
+/* portada: cielo de atardecer, sol, palmeras y olas */
+.summer .hero::before { background:
+  radial-gradient(700px 460px at 82% 18%, rgba(255, 170, 40, .22), transparent 70%),
+  radial-gradient(640px 420px at 0% 100%, rgba(255, 107, 74, .26), transparent 70%),
+  radial-gradient(900px 300px at 50% 115%, rgba(19, 181, 170, .22), transparent 70%); }
+.summer .hero__slides::after { background:
+  linear-gradient(0deg, rgba(255, 107, 74, .22), transparent 45%),
+  radial-gradient(120% 90% at 100% 50%, transparent 40%, rgba(7, 17, 22, .6)); }
+.summer .hero__glow { background: radial-gradient(circle, rgba(255, 150, 40, .45), transparent 65%); }
+.summer .xsnow { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.summer .vdeco { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.summer .hero__copy { z-index: 2; }
+
+/* sol retro con franjas, saliendo sobre el mar */
+.vsun { position: absolute; width: 340px; aspect-ratio: 1; right: 13%; bottom: -125px; border-radius: 50%; opacity: .95;
+  background: linear-gradient(180deg, #FFE27A 0%, #FFB21F 45%, #FF6B4A 100%);
+  -webkit-mask: linear-gradient(#000 34%, transparent 34% 37%, #000 37% 44%, transparent 44% 48%, #000 48% 54%, transparent 54% 59.500%, #000 59.500%);
+          mask: linear-gradient(#000 34%, transparent 34% 37%, #000 37% 44%, transparent 44% 48%, #000 48% 54%, transparent 54% 59.500%, #000 59.500%);
+  animation: vrise 1.6s cubic-bezier(.2, .8, .2, 1) both; }
+.summer .vdeco::before { content: ''; position: absolute; width: 620px; aspect-ratio: 1; right: calc(13% - 140px); bottom: -265px; border-radius: 50%; background: radial-gradient(circle, rgba(255, 150, 40, .35), transparent 62%); }
+@keyframes vrise { from { transform: translateY(70px); opacity: 0; } }
+
+/* palmeras en silueta que se mecen */
+.vpalm { position: absolute; width: 300px; aspect-ratio: 1; transform-origin: 55% 100%; animation: vsway 7s ease-in-out infinite alternate;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'%3E%3Cg fill='%23061A1C'%3E%3Cpath d='M163 300C160 240 150 180 146 126h10c4 54 16 114 19 174z'/%3E%3Cpath d='M150 122C110 92 58 98 16 152c12-6 22-12 30-14-6 6-10 12-13 18 10-7 20-13 30-16-4 6-7 11-9 17 12-9 26-16 40-19-3 5-5 10-6 15 18-12 38-19 62-20z'/%3E%3Cpath d='M150 120C122 68 80 50 34 56c8 4 16 6 22 10-7 0-14 1-20 3 11 3 21 7 30 12-6 1-12 3-17 6 14 1 28 6 40 13-5 1-9 3-13 6 22 2 47 9 72 18z'/%3E%3Cpath d='M151 120c-2-50 14-88 50-108-3 8-5 15-6 22 4-5 9-9 14-12-4 9-6 17-8 25 4-4 9-7 14-9-6 9-10 18-13 27 5-3 10-5 15-6-14 15-26 34-62 63z'/%3E%3Cpath d='M152 120c34-48 84-58 132-34-9 1-17 3-24 6 7 1 14 3 20 6-11 0-21 2-31 5 6 2 11 5 16 8-14-1-29 1-42 5 5 2 9 4 13 7-24-1-52 1-84 2z'/%3E%3Cpath d='M152 124c50-14 102 4 136 60-11-7-21-11-30-13 6 6 10 13 13 20-10-8-20-13-30-16 4 6 7 12 8 18-12-9-25-15-38-18 3 5 4 10 5 15-18-13-38-22-64-26z'/%3E%3Ccircle cx='146' cy='130' r='6'/%3E%3Ccircle cx='157' cy='132' r='6'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+.vpalm--l { left: -90px; bottom: 28px; width: 330px; opacity: .9; }
+.vpalm--r { right: -70px; bottom: 30px; width: 380px; transform: scaleX(-1); animation-name: vswayr; animation-duration: 8s; opacity: .95; }
+@keyframes vsway { from { rotate: -1.5deg; } to { rotate: 2deg; } }
+@keyframes vswayr { from { rotate: 1.5deg; } to { rotate: -2deg; } }
+
+/* olas: la de adelante es del color de la página, así la portada termina en orilla */
+.vwaves { position: absolute; left: 0; right: 0; bottom: -1px; height: 86px; }
+.vwaves::before, .vwaves::after { content: ''; position: absolute; left: 0; bottom: 0; width: calc(100% + 640px); height: 100%; background-repeat: repeat-x; background-position: left bottom; animation: vwave 16s linear infinite; }
+.vwaves::before { background-size: 640px 86px; opacity: .95;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='86' viewBox='0 0 640 86'%3E%3Cpath d='M0 34C80 14 160 14 240 30s160 26 240 8 120-22 160-8v52H0z' fill='%2313B5AA' fill-opacity='.28'/%3E%3Cpath d='M0 34C80 14 160 14 240 30s160 26 240 8 120-22 160-8' fill='none' stroke='%23FFF4DC' stroke-opacity='.35' stroke-width='2'/%3E%3C/svg%3E"); }
+.vwaves::after { background-size: 640px 60px; animation-duration: 10s; animation-direction: reverse;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='60' viewBox='0 0 640 60'%3E%3Cpath d='M0 30C100 6 220 6 320 26s220 22 320 4v30H0z' fill='%23071116'/%3E%3Cpath d='M0 30C100 6 220 6 320 26s220 22 320 4' fill='none' stroke='%23FFF4DC' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E"); }
+@keyframes vwave { to { transform: translateX(-640px); } }
+
+.summer .hero__badge { background: var(--scoral); color: #fff; transform: rotate(-4deg); }
+.summer .hero__badge b { color: #fff; }
+.summer .eyebrow .dot { background: var(--steal); box-shadow: 0 0 0 4px rgba(19, 181, 170, .25); }
+
+/* beneficios: línea de atardecer arriba */
+.summer .perk { position: relative; overflow: hidden; }
+.summer .perk::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--scoral), #FFC21A, var(--steal)); }
+.summer .perk__i { color: #FFC21A; }
+
+/* banda: atardecer con olas */
+.summer .mega { background: linear-gradient(90deg, #FF5A4A, #FF9F0A 50%, #FFC21A); color: var(--sdeep); border: 0; padding: 26px 0; position: relative; box-shadow: 0 20px 60px -24px rgba(255, 107, 74, .7); }
+.summer .mega::before, .summer .mega::after { content: ''; position: absolute; left: 0; right: 0; height: 10px; top: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='10' viewBox='0 0 60 10'%3E%3Cpath d='M0 0h60v4c-7.500 0-7.500 5-15 5S37.500 4 30 4 22.500 9 15 9 7.500 4 0 4z' fill='%23FFF4DC'/%3E%3C/svg%3E") left top / 60px 10px repeat-x; }
+.summer .mega::after { top: auto; bottom: 0; transform: scaleY(-1); }
+.summer .mega .o { -webkit-text-stroke-color: var(--sdeep); }
+.summer .mega i { color: #fff; }
+
+/* promos: coral, mar y atardecer */
+.summer .promo--hot { --c1: #FF6B4A; --c2: #B3261E; }
+.summer .promo--blue { --c1: #13B5AA; --c2: #0A4A57; }
+.summer .promo--violet { --c1: #2F7BC8; --c2: #0E2A56; }
+
+/* tarjetas sobre el fondo mar */
+.summer .pcard { background: linear-gradient(180deg, #11242C, #0B171D); }
+.summer .pack { background: linear-gradient(160deg, #13272F, #0B171D); }
+.summer .combo__imgs { background: radial-gradient(circle at 40% 30%, #fff, #FFF1DC); }
+.summer .stampcard { background: linear-gradient(140deg, #E2553A 0%, #A8350F 38%, #4A160B 78%, #26100A 100%); border-color: rgba(255, 194, 26, .5); }
+.summer .stampcard .progress { background: rgba(0, 0, 0, .3); }
+.summer .stampcard__top small { color: #F6D2C2; }
+.summer .stampcard .stamp:not(.stamp--done):not(.stamp--reward):not(.stamp--next) { border-color: rgba(255, 244, 220, .4); color: #F0C9B8; }
+.summer .wheel-wrap canvas { box-shadow: 0 0 0 4px #0E1733, 0 0 0 6px rgba(255, 194, 26, .7), 0 30px 90px -20px rgba(255, 107, 74, .55); }
+
+/* sección de promos de verano: con su propio sol */
+.summer .verano { position: relative; overflow: hidden; background:
+  radial-gradient(800px 380px at 88% -5%, rgba(255, 159, 10, .26), transparent 70%),
+  radial-gradient(700px 360px at 0% 105%, rgba(19, 181, 170, .16), transparent 70%), var(--bg); }
+.summer .verano::before { content: ''; position: absolute; right: 6%; top: 34px; width: 120px; aspect-ratio: 1; border-radius: 50%; opacity: .55; pointer-events: none;
+  background: linear-gradient(180deg, #FFE27A, #FF6B4A);
+  -webkit-mask: linear-gradient(#000 55%, transparent 55% 61%, #000 61% 71%, transparent 71% 78%, #000 78% 87%, transparent 87% 94%, #000 94%);
+          mask: linear-gradient(#000 55%, transparent 55% 61%, #000 61% 71%, transparent 71% 78%, #000 78% 87%, transparent 87% 94%, #000 94%); }
+.summer .verano .wrap { position: relative; }
+.summer .burner i { background: var(--steal); color: #04211F; }
+.summer .combo__gifts input:checked + span { background: linear-gradient(90deg, #FFC21A, #FF9F0A); border-color: #FFB21F; }
+
+@media (max-width: 900px) {
+  .summer .hero__slides::after { background: linear-gradient(180deg, rgba(7, 17, 22, .1) 0%, rgba(7, 17, 22, .55) 45%, rgba(7, 17, 22, .93) 80%); }
+  .vsun { width: 200px; right: -24px; bottom: -78px; opacity: .8; }
+  .summer .vdeco::before { width: 380px; right: -114px; bottom: -168px; }
+  .vpalm--l { display: none; }
+  .vpalm--r { width: 160px; right: -46px; bottom: 22px; opacity: .85; }
+  .vwaves { height: 64px; }
+  .summer .verano::before { width: 64px; top: 8px; right: 4%; opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vpalm, .vwaves::before, .vwaves::after, .summer .nav .brand__pic::after, .vsun { animation: none; }
+}

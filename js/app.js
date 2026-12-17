@@ -49,7 +49,7 @@
   function renderStatic() {
     const st = db().settings, sd = db().sedes;
     const xmas = X.on();
-    const items = (xmas ? ['Felices fiestas de parte de la familia MQG', 'Regala fuerza esta Navidad'] : []).concat([
+    const items = (xmas ? ['Felices fiestas de parte de la familia MQG', 'Regala fuerza esta Navidad'] : X.summer() ? ['Verano MQG: llega en tu mejor forma', 'Proteína + quemador americano con regalo'] : []).concat([
       'Promo Gym Rat · whey + creatina + barra',
       'Promo Maceta para el volumen',
       'Lúcete este verano',
@@ -215,7 +215,7 @@
     const off = Math.max(...burners.map((b) => Number(b.off) || 0));
     const other = burners.filter((b) => (Number(b.off) || 0) !== off);
     $('#comboLead').innerHTML = 'Elige tu proteína, escoge tu quemador' + (gifts.length ? ' y llévate de regalo <b>' + esc(gifts.join(', ').replace(/, ([^,]*)$/, ' o $1')) + '</b>' : '') +
-      '. Ahorras <b>' + money(off) + '</b>' + (other.length ? ' (' + other.map((b) => money(b.off) + ' con ' + esc(b.p.name)).join(', ') + ')' : '') + '.';
+      '. Te descontamos <b>' + money(off) + '</b>' + (other.length ? ' (' + other.map((b) => money(b.off) + ' con ' + esc(b.p.name)).join(', ') + ')' : '') + '.';
     $('#burners').innerHTML = burners.map((b) => '<button class="burner' + (S.burnerAll === b.id ? ' is-on' : '') + '" data-allburner="' + esc(b.id) + '" aria-pressed="' + (S.burnerAll === b.id) + '">' +
       '<img loading="lazy" src="' + esc(b.p.thumb) + '" alt=""><span><b>' + esc(b.p.name) + '</b><small>' + esc(b.p.brand) + ' · ' + money(b.p.price) + '</small></span>' + (b.us ? '<i>Americano</i>' : '') + '</button>').join('');
     const show = S.comboAll ? prots : prots.slice(0, 8);
@@ -641,7 +641,7 @@
     const c = document.createElement('canvas'); c.className = 'confetti';
     c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
     const ctx = c.getContext('2d');
-    const cols = X.on() ? ['#FFC21A', '#D9252E', '#1E8A57', '#FFF6E0', '#FF9F0A'] : ['#FFC21A', '#FF9F0A', '#2D6BFF', '#FF4D2E', '#ffffff', '#2BD576'];
+    const cols = X.on() ? ['#FFC21A', '#D9252E', '#1E8A57', '#FFF6E0', '#FF9F0A'] : X.summer() ? ['#FFC21A', '#FF6B4A', '#13B5AA', '#FFF4DC', '#FF9F0A'] : ['#FFC21A', '#FF9F0A', '#2D6BFF', '#FF4D2E', '#ffffff', '#2BD576'];
     const parts = Array.from({ length: 140 }, () => ({
       x: innerWidth / 2, y: innerHeight * .45, vx: (Math.random() - .5) * 16, vy: -Math.random() * 16 - 4,
       s: Math.random() * 7 + 4, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: cols[(Math.random() * cols.length) | 0]
@@ -777,7 +777,7 @@
   // ---------- movimiento: palabra que rota, cuenta regresiva, contadores ----------
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   (function rotator() {
-    const words = X.on() ? ['navidad', 'maceta', 'fiera', 'bestia', 'lúcete'] : ['maceta', 'gym rat', 'fiera', 'bestia', 'lúcete'];
+    const words = X.on() ? ['navidad', 'maceta', 'fiera', 'bestia', 'lúcete'] : X.summer() ? ['verano', 'playa', 'maceta', 'fiera', 'lúcete'] : ['maceta', 'gym rat', 'fiera', 'bestia', 'lúcete'];
     const box = $('#rot'); if (!box || reduceMotion) return;
     let i = 0;
     setInterval(() => {

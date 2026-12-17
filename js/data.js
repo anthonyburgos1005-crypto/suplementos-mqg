@@ -221,7 +221,8 @@ window.MQG_DEFAULTS = (function () {
       proteins: ['p94', 'p73', 'p84', 'p77', 'p69', 'p68', 'p71', 'p67', 'p65', 'p70', 'p66', 'p63', 'p62', 'p58', 'p61', 'p07', 'p08', 'p02', 'p05'],
       burners: [{ id: 'p75', off: 30, us: true }, { id: 'p88', off: 30, us: true }, { id: 'p86', off: 30, us: true }, { id: 'p87', off: 30, us: true }, { id: 'p33', off: 15 }],   // us: quemador americano
       gifts: ['Shaker MQG', 'Straps', 'Porta proteína'],
-      cents: 0.1
+      cents: 0.1,
+      round: '9.90'
     },
     loyalty5: 10,           // % en la 5ta compra
     loyalty10: 15,          // % en la 10ma compra

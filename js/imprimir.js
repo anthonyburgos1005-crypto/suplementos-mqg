@@ -35,7 +35,7 @@
     if (prots.length && burners.length) {
       const offs = Array.from(new Set(burners.map((b) => Number(b.off) || 0))).sort((a, b) => b - a);
       html += '<section class="cat"><h2>Proteína + quemador <em>· promo de verano</em></h2>' +
-        '<p class="how">1) Elige tu proteína. 2) Elige tu quemador. 3) Escoge tu regalo: <b>' + esc(gift) + '</b>. Ahorras ' + offs.map(money).join(' o ') + ' sobre el precio de los dos por separado.</p>' +
+        '<p class="how">1) Elige tu proteína. 2) Elige tu quemador. 3) Escoge tu regalo: <b>' + esc(gift) + '</b>. Descuento de ' + offs.map(money).join(' o ') + ' sobre el precio de los dos por separado' + (cb.round === '9.90' && M.has06() ? ', con precio final terminado en 9.90' : '') + '.</p>' +
         '<table class="mx"><thead><tr><th colspan="2">Proteína</th>' + burners.map((b) => '<th class="n"><img src="' + esc(b.p.thumb) + '" alt=""><b>' + esc(b.p.name) + '</b><small>' + money(b.p.price) + (b.us ? ' · americano' : '') + '</small></th>').join('') + '</tr></thead><tbody>' +
         prots.map((p) => '<tr><td class="im"><img src="' + esc(p.thumb) + '" alt=""></td><td><b>' + esc(p.name) + '</b><small>' + esc(p.detail) + ' · ' + money(p.price) + '</small></td>' +
           burners.map((b) => { const k = M.comboOf({ id: p.id, burner: b.id, gift: gifts[0] }); return '<td class="n">' + (k ? '<b>' + money(k.price) + '</b><small>antes ' + money(k.regular) + '</small>' : '—') + '</td>'; }).join('') + '</tr>').join('') +

@@ -88,6 +88,14 @@
   const validDni = (s) => /^\d{8}$/.test(normDni(s));
   // en línea: ¿ya se ejecutó 05_promos_dni.sql? (promos de verano, DNI y ruleta nueva)
   const has05 = () => !ONLINE || !!db.settings.v05;
+  const has06 = () => !ONLINE || !!db.settings.v06;
+  // precio de la promo: con round 9.90 va al precio terminado en 9.90 más cercano (438 − 30 = 408 → 409.90)
+  function comboPrice(reg, off, cb) {
+    const v = reg - (Number(off) || 0); let r;
+    if (cb && cb.round === '9.90' && has06()) { r = Math.round((v - 9.9) / 10) * 10 + 9.9; if (r >= reg) r = v; }
+    else r = v - (Number(cb && cb.cents) || 0);
+    return Math.max(0, Math.round(r * 100) / 100);
+  }
 
   // ---------- promos proteína + quemador ----------
   // precio = proteína + quemador − descuento del quemador − céntimos (S/ 300 − 30 − 0.10 = S/ 269.90)
@@ -99,7 +107,7 @@
     if (!bz || !p || !b || p.active === false || b.active === false) return null;
     const gifts = cb.gifts || [], gift = gifts.includes(c.gift) ? c.gift : (gifts[0] || '');
     const regular = p.price + b.price;
-    return { p, b, off: Number(bz.off) || 0, gift, regular, price: Math.max(0, Math.round((regular - (Number(bz.off) || 0) - (Number(cb.cents) || 0)) * 100) / 100) };
+    return { p, b, off: Number(bz.off) || 0, gift, regular, price: comboPrice(regular, bz.off, cb) };
   }
   // productos que lleva una línea del carrito y cuántas se pueden pedir en la sede
   const itemIds = (c) => (c.kind === 'pack' ? (pack(c.id) ? pack(c.id).items : []) : c.kind === 'combo' ? [c.id, c.burner] : [c.id]);
@@ -701,7 +709,7 @@
     save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; },
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, comboPrice, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; },
     product, pack, unitPrice, firstPrice, packRegular, stockOf, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,

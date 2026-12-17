@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261217">
-  <link rel="stylesheet" href="css/navidad.css?v=20261217">
-  <script src="js/navidad.js?v=20261217"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261218">
+  <link rel="stylesheet" href="css/navidad.css?v=20261218">
+  <link rel="stylesheet" href="css/verano.css?v=20261218">
+  <script src="js/navidad.js?v=20261218"></script>
 </head>
 <body>
 
@@ -56,13 +57,14 @@
   <section class="hero" id="inicio">
     <div class="xlights" aria-hidden="true"></div>
     <canvas class="xsnow" id="xsnow" aria-hidden="true"></canvas>
+    <div class="vdeco" aria-hidden="true"><i class="vsun"></i><i class="vpalm vpalm--l"></i><i class="vpalm vpalm--r"></i><i class="vwaves"></i></div>
     <div class="wrap hero__in">
       <div class="hero__copy">
         <p class="eyebrow"><span class="dot"></span> Moquegua · Ilo</p>
-        <h1 class="hero__title">Modo<br><span class="rot" id="rot" aria-live="off"><span class="rot__w" data-x="navidad">maceta</span></span><br>activado.</h1>
-        <p class="hero__sub" data-x="Esta Navidad regala fuerza: proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web y paga como quieras.">Proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web, paga como quieras y lúcete.</p>
+        <h1 class="hero__title">Modo<br><span class="rot" id="rot" aria-live="off"><span class="rot__w" data-x="navidad" data-v="verano">maceta</span></span><br>activado.</h1>
+        <p class="hero__sub" data-v="Este verano llega en tu mejor forma: proteínas, quemadores, creatinas y preentrenos originales en Moquegua e Ilo. Pide por la web y paga como quieras." data-x="Esta Navidad regala fuerza: proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web y paga como quieras.">Proteínas, creatinas, ganadores y preentrenos originales en Moquegua e Ilo. Pide por la web, paga como quieras y lúcete.</p>
         <div class="hero__cta">
-          <a href="#verano" class="btn btn--gold" data-x="Ver promos 🎁">Ver promos 🔥</a>
+          <a href="#verano" class="btn btn--gold" data-x="Ver promos 🎁" data-v="Ver promos ☀️">Ver promos 🔥</a>
           <a href="#catalogo" class="btn btn--ghost">Catálogo completo</a>
         </div>
         <ul class="hero__stats">
@@ -93,7 +95,7 @@
   </section>
 
   <!-- BANDA -->
-  <div class="mega" aria-hidden="true"><div class="mega__track"><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i></div></div>
+  <div class="mega" aria-hidden="true"><div class="mega__track"><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS" data-v="VERANO MQG">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i><span>GYM RAT</span><i>✦</i><span class="o">MACETA</span><i>✦</i><span>LÚCETE</span><i>✦</i><span class="o" data-x="FELICES FIESTAS" data-v="VERANO MQG">SIN EXCUSAS</span><i>✦</i><span>MODO FIERA</span><i>✦</i></div></div>
 
   <!-- PROMOS DE VERANO: PROTEÍNA + QUEMADOR -->
   <section class="section verano" id="verano" hidden>
@@ -119,7 +121,7 @@
       <div class="sec-head">
         <div>
           <p class="kicker">Promos de la semana</p>
-          <h2 class="sec-title"><span data-x="Regala">Promos que</span><br><span data-x="fuerza">pegan duro</span></h2>
+          <h2 class="sec-title"><span data-x="Regala" data-v="Promos que">Promos que</span><br><span data-x="fuerza" data-v="queman">pegan duro</span></h2>
         </div>
         <div class="countdown" aria-label="Tiempo restante de las promos">
           <span class="countdown__l">Terminan en</span>
@@ -287,7 +289,7 @@
 <footer class="foot">
   <div class="wrap foot__in">
     <div class="brand brand--foot"><img src="img/logo.jpg" alt="" class="brand__logo"><span class="brand__txt">SUPLEMENTOS<b>MQG</b></span></div>
-    <p data-x="Felices fiestas de parte de la familia MQG.">Suplementos originales en Moquegua e Ilo.</p>
+    <p data-x="Felices fiestas de parte de la familia MQG." data-v="Feliz verano de parte de la familia MQG ☀️">Suplementos originales en Moquegua e Ilo.</p>
     <div class="foot__links">
       <a id="igFoot" target="_blank" rel="noopener">Instagram</a>
       <a href="#sedes">Sedes</a>
@@ -320,9 +322,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=20261217"></script>
-<script src="js/data.js?v=20261217"></script>
-<script src="js/store.js?v=20261217"></script>
-<script src="js/app.js?v=20261217"></script>
+<script src="js/config.js?v=20261218"></script>
+<script src="js/data.js?v=20261218"></script>
+<script src="js/store.js?v=20261218"></script>
+<script src="js/app.js?v=20261218"></script>
 </body>
 </html>
