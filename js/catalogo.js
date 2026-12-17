@@ -35,7 +35,7 @@
   const band = (k, t, sub) => '<header class="band"><img src="img/logo.jpg" alt=""><div><small>' + esc(k) + '</small><h2>' + t + '</h2>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><i class="band__sun" aria-hidden="true"></i></header>';
 
   // ---------- datos ----------
-  const cb = M.comboCfg ? M.comboCfg() : null;
+  let cb = null;   // se lee al dibujar (en línea, después de cargar los datos)
   const prots = () => (cb && cb.active !== false ? (cb.proteins || []).map(M.product).filter((p) => p && p.active) : []);
   const burners = () => (cb ? (cb.burners || []).map((b) => Object.assign({}, b, { p: M.product(b.id) })).filter((b) => b.p && b.p.active) : []);
   const packs = () => M.db.packs.filter((pk) => pk.active);
@@ -104,6 +104,7 @@
   }
 
   function render() {
+    cb = M.comboCfg ? M.comboCfg() : null;
     document.title = { promos: 'Promos de verano', productos: 'Productos por unidad', todo: 'Catálogo de verano' }[tipo] + ' · Suplementos MQG';
     document.getElementById('cat').innerHTML = cover() + (tipo !== 'productos' ? promosHtml() : '') + (tipo !== 'promos' ? productosHtml() : '') + close();
     const imgs = [...document.images].filter((i) => !i.complete);
