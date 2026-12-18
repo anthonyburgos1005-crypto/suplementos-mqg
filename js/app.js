@@ -64,7 +64,8 @@
     ]);
     const html = items.map((t) => '<span>' + esc(t) + '</span>').join('');
     $('#ticker').innerHTML = html + html;
-    ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = st.instagram; });
+    ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = M.igOf(S.sede); });
+    $('#igTop').setAttribute('aria-label', 'Instagram de ' + sd[S.sede].name);
     $('#dniNote').hidden = !M.has05();
     $('#heroFirst').textContent = '−' + st.firstPct + '%';
     $('#statProducts').textContent = activeProducts().length;
@@ -143,9 +144,14 @@
     const all = db().packs.filter((p) => p.active);
     const featured = all.filter((p) => p.featured);
     const packs = all.filter((p) => !p.featured);
+    $('#promoBento').hidden = !featured.length; $('#packsSub').hidden = !featured.length || !packs.length;
+    $('#packsGrid').classList.toggle('packs--flyers', packs.some((pk) => pk.image));
+    // si todas las promos traen el mismo regalo, se dice una sola vez arriba
+    const g1 = packs.length > 2 && packs.every((pk) => pk.gift && pk.gift === packs[0].gift) ? packs[0].gift : '';
+    $('#packsGift').hidden = !g1; $('#packsGift').innerHTML = g1 ? '<span>🎁</span><div><b>Todas las promos traen de regalo</b>' + esc(g1) + '</div>' : '';
     $('#promoBento').innerHTML = featured.map((pk, i) => {
       const items = pk.items.map(M.product).filter(Boolean);
-      const reg = M.packRegular(pk);
+      const reg = M.packShown(pk);
       const save = reg - pk.price;
       const pct = reg > 0 ? Math.round(save / reg * 100) : 0;
       const st = M.packStock(pk, S.sede);
@@ -154,7 +160,7 @@
         '<h3 class="promo__name">' + esc(pk.name) + '</h3>' +
         '<p class="promo__tag">' + esc(pk.tagline || '') + '</p>' +
         '<div class="promo__art" aria-hidden="true">' + items.slice(0, 3).map((p, k) => '<img loading="lazy" style="--k:' + k + '" src="' + esc(i === 0 ? p.img : p.thumb) + '" alt="">').join('') + '</div>' +
-        '<ul class="promo__list">' + items.map((p) => '<li>' + esc(p.name) + '</li>').join('') + '</ul>' +
+        '<ul class="promo__list">' + items.map((p) => '<li>' + esc(p.name) + '</li>').join('') + (pk.extras || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
         (pk.gift ? '<span class="promo__gift">🎁 ' + esc(pk.gift) + '</span>' : '') +
         '<div class="promo__foot"><div><span class="promo__old">' + money(reg) + '</span><span class="promo__price">' + money(pk.price) + '</span>' +
         (save > 0 ? '<span class="promo__save">Ahorras ' + money(save) + '</span>' : '') + '</div>' +
@@ -163,14 +169,15 @@
     }).join('');
     $('#packsGrid').innerHTML = packs.map((pk) => {
       const items = pk.items.map(M.product).filter(Boolean);
-      const reg = M.packRegular(pk);
+      const reg = M.packShown(pk);
       const save = reg - pk.price;
       const st = M.packStock(pk, S.sede);
-      return '<article class="pack reveal">' +
-        '<div class="pack__imgs">' + items.map((p) => '<img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '">').join('') + '</div>' +
+      return '<article class="pack reveal' + (pk.image ? ' pack--flyer' : '') + '">' +
+        (pk.image ? '<button type="button" class="pack__flyer" data-flyer="' + esc(pk.id) + '" aria-label="Ver la promo en grande"><img loading="lazy" src="' + esc(pk.image) + '" alt="' + esc(pk.name) + '"></button>'
+          : '<div class="pack__imgs">' + items.map((p) => '<img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '">').join('') + '</div>') +
         '<div><h3>' + esc(pk.name) + '</h3><p class="pack__tag">' + esc(pk.tagline || '') + '</p></div>' +
-        '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span class="muted">· ' + esc(p.detail) + '</span></li>').join('') + '</ul>' +
-        (pk.gift ? '<span class="pack__gift">🎁 Regalo: ' + esc(pk.gift) + '</span>' : '') +
+        '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span class="muted">· ' + esc(p.detail) + '</span></li>').join('') + (pk.extras || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+        (pk.gift && !g1 ? '<span class="pack__gift">🎁 Regalo: ' + esc(pk.gift) + '</span>' : '') +
         '<div class="pack__foot"><div><div class="prices" style="padding:0"><span class="price">' + money(pk.price) + '</span><span class="price-old">' + money(reg) + '</span></div>' +
         (save > 0 ? '<span class="save">Ahorras ' + money(save) + '</span>' : '') + '</div>' +
         '<button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled' : '') + '>' + (st <= 0 ? 'Agotado en ' + esc(sedeName(S.sede)) : 'Agregar pack') + '</button></div>' +
@@ -179,6 +186,7 @@
     const st = db().settings;
     const rules = [];
     if (st.giftThreshold > 0 && st.thresholdGift) rules.push(['🎁', 'Compra +' + money(st.giftThreshold), 'y llévate ' + st.thresholdGift + ' gratis.']);
+    if (st.packAddon) rules.unshift(['＋', 'Agrega S/ 10', st.packAddon.replace(/^Agregando S\/ ?10 a tu compra /i, '').replace(/^./, (c) => c.toUpperCase())]);
     rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
     rules.push(['⟳', 'Ruleta en cada compra', 'Se activa cuando confirmamos tu pago: descuentos y regalos para el siguiente.']);
     $('#giftRules').innerHTML = rules.map((r) => '<div class="gift-rule"><span class="gift-rule__i">' + r[0] + '</span><div><b>' + esc(r[1]) + '</b>' + esc(r[2]) + '</div></div>').join('');
@@ -252,6 +260,7 @@
         '<div class="sede__row">' + ic.wa + '<span>WhatsApp: +' + esc(String(s.whatsapp).replace(/\D/g, '')) + '</span></div>' +
         '<div class="sede__actions"><a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="' + esc(waLink(s.whatsapp, 'Hola Suplementos MQG ' + s.name + ' 👋')) + '">WhatsApp ' + esc(s.name) + '</a>' +
         '<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="' + esc(s.maps) + '">Cómo llegar</a>' +
+        '<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="' + esc(M.igOf(k)) + '">Instagram</a>' +
         (k !== S.sede ? '<button class="btn btn--ghost btn--sm" data-setsede="' + k + '">Comprar aquí</button>' : '') + '</div>' +
         '</div></article>';
     }).join('');
@@ -692,7 +701,8 @@
     else if (t.matches('[data-cat]')) { S.cat = t.dataset.cat; renderChips(); renderGrid(); }
     else if (t.matches('[data-view]')) viewProduct(t.dataset.view);
     else if (t.matches('[data-add]')) { addToCart('product', t.dataset.add); if (t.hasAttribute('data-closeafter')) closeModal(); }
-    else if (t.matches('[data-addpack]')) addToCart('pack', t.dataset.addpack);
+    else if (t.matches('[data-addpack]')) { addToCart('pack', t.dataset.addpack); if (t.hasAttribute('data-closeafter')) closeModal(); }
+    else if (t.matches('[data-flyer]')) { const pk = M.pack(t.dataset.flyer); if (pk) openModal('<div class="flyer"><img src="' + esc(pk.image) + '" alt="' + esc(pk.name) + '"><div class="flyer__bar"><div><b>' + esc(pk.name) + '</b><span>' + money(pk.price) + '</span></div><button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '" data-closeafter' + (M.packStock(pk, S.sede) <= 0 ? ' disabled>Agotado' : '>Lo quiero') + '</button></div></div>', 'modal__box--flyer'); }
     else if (t.matches('[data-addcombo]')) { const it = comboFromCard(t.dataset.addcombo); if (it) addToCart('combo', it.id, { burner: it.burner, gift: it.gift }); }
     else if (t.matches('[data-allburner]')) {
       S.burnerAll = S.burnerAll === t.dataset.allburner ? '' : t.dataset.allburner;

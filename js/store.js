@@ -82,6 +82,10 @@
   const unitPrice = (p) => (p.promo && p.promo < p.price ? p.promo : p.price);
   const firstPrice = (p) => unitPrice(p) * (1 - db.settings.firstPct / 100);
   const packRegular = (pk) => pk.items.reduce((s, id) => s + (product(id) ? product(id).price : 0), 0);
+  // precio regular que se muestra: el del flyer si lo pusiste (incluye el valor del regalo), si no la suma de los productos
+  const packShown = (pk) => (Number(pk.regular) > 0 ? Number(pk.regular) : packRegular(pk));
+  // Instagram de cada sede (si la sede no tiene, el general)
+  const igOf = (k) => (db.sedes[k] && db.sedes[k].instagram) || ((D.sedes[k] || {}).instagram) || db.settings.instagram;
   const stockOf = (p, sede) => (p.stock && p.stock[sede]) || 0;
   const packStock = (pk, sede) => Math.min(...pk.items.map((id) => (product(id) ? stockOf(product(id), sede) : 0)));
   const normDni = (s) => String(s || '').replace(/\D/g, '');
@@ -710,7 +714,7 @@
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
     money, normPhone, validPhone, uid, normDni, validDni, has05, has06, comboPrice, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; },
-    product, pack, unitPrice, firstPrice, packRegular, stockOf, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
+    product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,
     spinCheck, spin, raffleJoin,

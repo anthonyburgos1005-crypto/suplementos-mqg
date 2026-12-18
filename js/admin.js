@@ -266,18 +266,19 @@
       '<label>Descuento 1ra compra web (%)<input name="firstPct" type="number" min="0" max="50" value="' + st.firstPct + '"></label>' +
       '<label>Regalo por compras desde (S/)<input name="giftThreshold" type="number" min="0" value="' + st.giftThreshold + '"></label>' +
       '<label>Regalo por monto<input name="thresholdGift" value="' + esc(st.thresholdGift) + '"></label></div>' +
+      '<label>Nota debajo de los packs (ej. agrega S/ 10 y llévate una barra)<input name="packAddon" value="' + esc(st.packAddon || '') + '"></label>' +
       '<div><button class="btn btn--gold btn--sm">Guardar reglas</button></div></form></div>' +
       comboPanel() + '<h3 class="sub">Packs</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Pack</th><th>Productos</th><th class="n">Precio normal</th><th class="n">Precio pack</th><th>Regalo</th><th>Visible</th><th></th></tr></thead><tbody>' +
-      (db().packs.length ? db().packs.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname"><b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
+      (db().packs.length ? db().packs.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname">' + (pk.image ? '<img src="' + esc(pk.image) + '" alt="" style="width:54px;height:68px;object-fit:cover;object-position:top;border-radius:8px;float:left;margin-right:10px">' : '') + '<b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
         '<td><ul class="items-list">' + pk.items.map((id) => { const p = M.product(id); return '<li>' + (p ? esc(p.name + ' · ' + p.detail) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>') + '</li>'; }).join('') + '</ul></td>' +
-        '<td class="n">' + money(M.packRegular(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td><td>' + esc(pk.gift || '—') + '</td>' +
+        '<td class="n">' + money(M.packShown(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td><td>' + esc(pk.gift || '—') + '</td>' +
         '<td><button class="toggle" data-packtg aria-pressed="' + !!pk.active + '" aria-label="Visible"></button></td>' +
         '<td><button class="tbtn" data-editpack>Editar</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no hay packs.</td></tr>') +
       '</tbody></table></div>';
     $('#giftForm').addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
-      st.firstPct = Math.max(0, Number(f.firstPct.value) || 0); st.giftThreshold = Math.max(0, Number(f.giftThreshold.value) || 0); st.thresholdGift = f.thresholdGift.value.trim();
+      st.firstPct = Math.max(0, Number(f.firstPct.value) || 0); st.giftThreshold = Math.max(0, Number(f.giftThreshold.value) || 0); st.thresholdGift = f.thresholdGift.value.trim(); st.packAddon = f.packAddon.value.trim();
       M.save(); toast('Reglas guardadas ✓');
     });
     $('#cbf').addEventListener('submit', (e) => {
@@ -331,8 +332,13 @@
       '<div id="pkitems"></div>' +
       '<div class="row2"><label>Precio del pack (S/)<input name="price" type="number" min="0" step="0.5" required value="' + (pk.price || '') + '"></label>' +
       '<label>Regalo del pack<input name="gift" value="' + esc(pk.gift || '') + '"></label></div>' +
+      '<div class="row2"><label>Precio regular a mostrar (S/, opcional)<input name="regular" type="number" min="0" step="0.5" value="' + (pk.regular || '') + '" placeholder="Vacío = suma de los productos"></label>' +
+      '<label>Además trae (no descuenta stock)<input name="extras" value="' + esc((pk.extras || []).join(', ')) + '" placeholder="ej. Sobre de pre-entreno"></label></div>' +
+      '<div class="row2"><label>Foto / flyer de la promo<input type="file" accept="image/*" id="pkimgf"></label><label>o enlace de la foto<input name="image" value="' + esc(pk.image && !pk.image.startsWith('data:') ? pk.image : '') + '"></label></div>' +
+      (pk.image ? '<img id="pkimg" src="' + esc(pk.image) + '" alt="" style="width:120px;border-radius:10px">' : '<img id="pkimg" alt="" style="width:120px;border-radius:10px" hidden>') +
       '<div style="display:flex;justify-content:space-between;gap:10px">' + (id ? '<button type="button" class="tbtn tbtn--danger" id="pkdel">Eliminar</button>' : '<span></span>') + '<button class="btn btn--gold btn--sm">Guardar</button></div></form>');
-    let items = pk.items.slice();
+    let items = pk.items.slice(), img = null;
+    $('#pkimgf').addEventListener('change', async (e) => { const fl = e.target.files[0]; if (!fl) return; img = await fileToDataURL(fl, 900); const im = $('#pkimg'); im.src = img; im.hidden = false; });
     const draw = () => {
       const reg = items.reduce((s, x) => s + (M.product(x) ? M.product(x).price : 0), 0);
       $('#pkitems').innerHTML = (items.length ? items.map((x, i) => { const p = M.product(x); return '<div class="reward" style="margin-bottom:6px"><span>' + esc(p ? p.name + ' · ' + p.detail : x) + '</span><button type="button" class="tbtn tbtn--danger" data-rmi="' + i + '">Quitar</button></div>'; }).join('') : '<p class="fine">Sin productos aún.</p>') +
@@ -342,9 +348,14 @@
     $('#pkadd').addEventListener('change', (e) => { if (e.target.value) { items.push(e.target.value); e.target.value = ''; draw(); } });
     $('#pkitems').addEventListener('click', (e) => { const b = e.target.closest('[data-rmi]'); if (b) { items.splice(Number(b.dataset.rmi), 1); draw(); } });
     if (id) $('#pkdel').addEventListener('click', () => { if (!confirm('¿Eliminar el pack “' + pk.name + '”?')) return; db().packs = db().packs.filter((x) => x.id !== id); M.save(); closeModal(); rerender(); });
-    $('#pkform').addEventListener('submit', (e) => {
+    $('#pkform').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target;
       if (items.length < 2) { toast('Un pack necesita al menos 2 productos'); return; }
+      if (img) { try { img = await M.uploadImage(img, 'promo'); } catch (er) { toast(er.message); return; } }
+      pk.regular = Math.max(0, Number(f.regular.value) || 0) || undefined;
+      pk.extras = f.extras.value.split(',').map((s) => s.trim()).filter(Boolean); if (!pk.extras.length) delete pk.extras;
+      if (img) pk.image = img; else if (f.image.value.trim()) pk.image = f.image.value.trim(); else delete pk.image;
+      if (!pk.regular) delete pk.regular;
       pk.badge = f.badge.value.trim(); pk.theme = f.theme.value; pk.featured = f.featured.checked;
       pk.name = f.name.value.trim(); pk.tagline = f.tagline.value.trim(); pk.items = items; pk.price = Number(f.price.value) || 0; pk.gift = f.gift.value.trim();
       if (!id) { pk.id = M.uid('pk-').toLowerCase(); db().packs.push(pk); }
@@ -708,6 +719,7 @@ f.addEventListener('submit', async (ev) => {
         '<div class="row2"><label>WhatsApp (con 51)<input name="whatsapp" inputmode="numeric" value="' + esc(s.whatsapp) + '"></label>' +
         '<label>Costo de delivery (S/)<input name="deliveryFee" type="number" min="0" step="0.5" value="' + esc(s.deliveryFee) + '"></label></div>' +
         '<label>Enlace de Google Maps<input name="maps" value="' + esc(s.maps) + '"></label>' +
+        '<label>Instagram de esta sede<input name="instagram" placeholder="https://www.instagram.com/…" value="' + esc(M.igOf(k)) + '"></label>' +
         '<div><button class="btn btn--gold btn--sm">Guardar ' + esc(s.name) + '</button></div></form></div>'; }).join('') + '</div>';
     $$('[data-sedef]').forEach((form) => {
       let cover = null;
@@ -717,7 +729,7 @@ f.addEventListener('submit', async (ev) => {
         if (cover && cover.startsWith('data:')) { try { cover = await M.uploadImage(cover, 'portada'); } catch (er) { toast(er.message); return; } }
         const wa = f.whatsapp.value.replace(/\D/g, '');
         if (wa.length < 9) { toast('Revisa el número de WhatsApp'); return; }
-        Object.assign(s, { name: f.name.value.trim(), address: f.address.value.trim(), hours: f.hours.value.trim(), whatsapp: wa.length === 9 ? '51' + wa : wa, deliveryFee: Math.max(0, Number(f.deliveryFee.value) || 0), maps: f.maps.value.trim() });
+        Object.assign(s, { name: f.name.value.trim(), address: f.address.value.trim(), hours: f.hours.value.trim(), whatsapp: wa.length === 9 ? '51' + wa : wa, deliveryFee: Math.max(0, Number(f.deliveryFee.value) || 0), maps: f.maps.value.trim(), instagram: f.instagram.value.trim() });
         if (cover) s.cover = cover; else if (f.cover.value.trim()) s.cover = f.cover.value.trim();
         M.save(); toast('Sede guardada ✓'); views.sedes();
       });
@@ -735,7 +747,7 @@ f.addEventListener('submit', async (ev) => {
       '<label>Compra mínima para ganar sello (S/)<input name="stampMin" type="number" min="0" step="1" value="' + st.stampMin + '"></label>' +
       '<label style="grid-column:span 2">Decoración de temporada<select name="theme">' + [['auto', 'Automática: Verano del 1 dic al 31 mar'], ['verano', 'Verano siempre'], ['navidad', 'Navidad siempre'], ['normal', 'Apagada']].map((o) => '<option value="' + o[0] + '"' + ((st.theme || 'auto') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
       '<p class="fine">La compra mínima también vale para usar el descuento de la tarjeta. Con 0, toda compra suma. El cambio vale para las compras nuevas.</p>' +
-      '<label>Instagram<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
+      '<label>Instagram general (si una sede no tiene el suyo)<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
       (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +
       '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form></div>' +
       (M.online

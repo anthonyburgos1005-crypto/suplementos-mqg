@@ -26,22 +26,22 @@ window.MQG_DEFAULTS = (function () {
     ['p68', 'One Whey Isolate', 'Innovate Nutrition', 'aisladas', '1.1 kg · Chocolate', 134],
     ['p69', 'ISO Gold Whey', 'LevelPro', 'aisladas', '2.43 lb · Chocolate Milkshake', 165],
     ['p70', 'Carnivor Beef Protein Isolate', 'MuscleMeds', 'aisladas', 'Chocolate', 299],
-    ['p71', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Tarro · Chocolate', 134],
+    ['p71', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '1.1 kg · 37 serv. · Chocolate', 134],
     ['p73', 'ISO Pro Whey', 'ADN', 'aisladas', 'Vainilla', 134],
-    ['p84', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Bolsa XL · Vainilla', 414],
+    ['p84', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '5 kg · 167 serv. · Vainilla', 414],
     ['p85', 'Levro ISO Whey', 'Kevin Levrone', 'aisladas', '2 kg', 329],
-    ['p98', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', 'Bolsa · Vainilla', 269],
+    ['p98', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '3 kg · 100 serv. · Vainilla', 274],
     // Proteínas Whey
-    ['p02', 'Nitro Whey', 'Universe Nutrition', 'whey', 'Bolsa · Vainilla', 184],
-    ['p31', 'Whey Pro', 'Universe Nutrition', 'whey', 'Bolsa', 129],
+    ['p02', 'Nitro Whey', 'Universe Nutrition', 'whey', '3 kg · 100 serv. · Vainilla', 184],
+    ['p31', 'Whey Pro', 'Universe Nutrition', 'whey', '3 kg · 37 serv.', 129],
     ['p58', 'Whey Gold Pro', 'LevelPro', 'whey', '5.5 lb · Vanilla Cream', 229],
-    ['p60', 'Whey Pro', 'Universe Nutrition', 'whey', 'Tarro · Vainilla', 69],
+    ['p60', 'Whey Pro', 'Universe Nutrition', 'whey', '1.1 kg · 14 serv. · Vainilla', 69],
     ['p61', 'One Whey Pro', 'Innovate Nutrition', 'whey', '1.1 kg · Cookies', 104],
     ['p62', 'Whey Gold Pro', 'LevelPro', 'whey', '2.43 lb · Chocolate', 145],
     ['p63', 'Nitro Whey', 'Universe Nutrition', 'whey', '1.1 kg · Vainilla', 104],
     ['p66', '100% Whey Pro', 'ADN', 'whey', 'Chocolate', 104],
-    ['p74', 'Whey Pro', 'Universe Nutrition', 'whey', 'Bolsa XL · Chocolate', 179],
-    ['p77', 'Nitro Whey', 'Universe Nutrition', 'whey', 'Bolsa XL · Vainilla', 284],
+    ['p74', 'Whey Pro', 'Universe Nutrition', 'whey', '5 kg · 63 serv. · Chocolate', 179],
+    ['p77', 'Nitro Whey', 'Universe Nutrition', 'whey', '5 kg · 167 serv. · Vainilla', 284],
     ['p94', 'Syntha-6', 'BSN', 'whey', '5 lb · Vanilla Ice Cream', 299],
     ['p97', 'Prostar 100% Whey', 'Ultimate Nutrition', 'whey', 'Vanilla Crème', 199],
     // Ganadores de peso
@@ -50,9 +50,9 @@ window.MQG_DEFAULTS = (function () {
     ['p26', 'Mass Pro', 'LevelPro', 'ganadores', '15 lb · Vanilla Cream', 249],
     ['p24', 'Mutant Mass', 'Mutant', 'ganadores', '15 lb · Triple Chocolate', 369],
     ['p25', 'Mutant Mass', 'Mutant', 'ganadores', '5 lb · Vanilla Ice Cream', 185],
-    ['p50', 'BigM', 'Universe Nutrition', 'ganadores', 'Bolsa XL · Vainilla', 164],
-    ['p51', 'BigM', 'Universe Nutrition', 'ganadores', 'Bolsa · Chocolate', 114],
-    ['p55', 'BigM', 'Universe Nutrition', 'ganadores', '2 kg · Vainilla', 94],
+    ['p50', 'BigM', 'Universe Nutrition', 'ganadores', '5 kg · 49 serv. · Vainilla', 164],
+    ['p51', 'BigM', 'Universe Nutrition', 'ganadores', '3 kg · 29 serv. · Chocolate', 114],
+    ['p55', 'BigM', 'Universe Nutrition', 'ganadores', '1 kg · 19 serv. · Vainilla', 94],
     ['p52', 'Carnivor Mass', 'MuscleMeds', 'ganadores', 'Chocolate Fudge', 289],
     ['p54', 'Pro Mass XL', 'ADN', 'ganadores', 'Chocolate', 94],
     ['p59', 'One Mass', 'ADN', 'ganadores', '2 kg · Chocolate', 94],
@@ -153,16 +153,30 @@ window.MQG_DEFAULTS = (function () {
     stock: { moquegua: seedStock(i, 1), ilo: seedStock(i, 2) }
   }));
 
-  // featured: true → aparece grande en "Promos de la semana". theme: gold | hot | blue | violet
+  // promos del catálogo exclusivo de diciembre 2026. regular: precio regular del flyer (incluye el valor del regalo).
+  // extras: lo que trae el pack y no se descuenta del stock. image: el flyer de la promo.
+  const G = 'Shaker MQG + 2 botellas X-B (135 mL) + Straps UN USA o Porta proteína';
   const packs = [
-    { id: 'pk-gymrat', name: 'Promo Gym Rat', badge: 'La más pedida', tagline: 'Para los que viven en el gym: whey + creatina + barra', items: ['p63', 'p96', 'p11b'], price: 199, gift: 'Shaker MQG', active: true, featured: true, theme: 'gold' },
-    { id: 'pk-maceta', name: 'Promo Maceta', badge: 'Volumen', tagline: 'Ganador 15 lb + creatina + BCAA para crecer sin miedo', items: ['p26', 'p79', 'p72'], price: 399, gift: 'Shaker MQG + Barra Warrior Raw', active: true, featured: true, theme: 'hot' },
-    { id: 'pk-lucete', name: 'Promo Lúcete', badge: 'Definición', tagline: 'Isolate + quemador + omega 3 para lucirte este verano', items: ['p71', 'p75', 'p81'], price: 319, gift: 'Barra Warrior Crunch', active: true, featured: true, theme: 'blue' },
-    { id: 'pk-fiera', name: 'Promo Fiera', badge: 'Pre-entreno', tagline: 'Pre de alto estímulo + citrulina para entrenar como fiera', items: ['p38', 'p12'], price: 235, gift: 'Shaker MQG', active: true, featured: true, theme: 'violet' },
-    { id: 'pk-volumen', name: 'Pack Volumen', tagline: 'Para subir de peso de verdad', items: ['p26', 'p79'], price: 335, gift: 'Shaker MQG', active: true },
-    { id: 'pk-definicion', name: 'Pack Definición', tagline: 'Proteína limpia + quemador', items: ['p71', 'p75'], price: 245, gift: 'Barra Warrior Crunch', active: true },
-    { id: 'pk-inicio', name: 'Pack Primer Paso', tagline: 'Ideal si recién empiezas', items: ['p60', 'p40'], price: 119, gift: 'Barra Warrior Raw', active: true },
-    { id: 'pk-salud', name: 'Pack Bienestar', tagline: 'Omega 3 + multi + colágeno', items: ['p04', 'p30', 'p29'], price: 265, gift: 'Protein Brownie', active: true }
+    { id: 'pk-d02', name: 'Pack Volumen', tagline: 'Aumenta tu masa muscular', items: ['p60','p21','p15'], regular: 274, price: 239, gift: G, image: 'img/promos/d02.jpg', active: true },
+    { id: 'pk-d03', name: 'Pack Fuerza y Recuperación', tagline: 'Rendimiento + recuperación muscular', items: ['p46','p61'], regular: 240, price: 200, gift: G, image: 'img/promos/d03.jpg', active: true },
+    { id: 'pk-d04', name: 'Pack Volumen', tagline: 'Fuerza y ganancia muscular', items: ['p13','p51'], regular: 235, price: 199, gift: G, image: 'img/promos/d04.jpg', active: true },
+    { id: 'pk-d05', name: 'Pack Volumen', tagline: 'Ganancia muscular + fuerza', items: ['p24','p17'], regular: 625, price: 589, gift: G, image: 'img/promos/d05.jpg', active: true },
+    { id: 'pk-d06', name: 'Pack Volumen y Recuperación', tagline: 'Masa + recuperación + fuerza', items: ['p23','p34','p39'], regular: 425, price: 389, gift: G, image: 'img/promos/d06.jpg', active: true },
+    { id: 'pk-d07', name: 'Pack Volumen y Fuerza', tagline: 'Masa + fuerza + rendimiento', items: ['p26','p79'], regular: 395, price: 359, gift: G, image: 'img/promos/d07.jpg', active: true },
+    { id: 'pk-d08', name: 'Pack Masa y Creatina', tagline: 'Crecimiento + fuerza + rendimiento', items: ['p52','p49'], regular: 405, price: 369, gift: G, image: 'img/promos/d08.jpg', active: true },
+    { id: 'pk-d09', name: 'Pack Whey Gold Pro y Creatina', tagline: 'Proteína + fuerza + recuperación', items: ['p62','p78'], regular: 291, price: 255, gift: G, image: 'img/promos/d09.jpg', active: true },
+    { id: 'pk-d10', name: 'Pack Mass y Creatina', tagline: 'Volumen + fuerza + recuperación', items: ['p25','p41'], regular: 305, price: 269, gift: G, image: 'img/promos/d10.jpg', active: true },
+    { id: 'pk-d11', name: 'Pack Pre-entreno Completo', tagline: 'Energía + resistencia + enfoque', items: ['p83','p33'], regular: 189, price: 154, extras: ['One Pre NOX · sobre 20 g'], gift: G, image: 'img/promos/d11.jpg', active: true },
+    { id: 'pk-d12', name: 'Pack Fuerza y Recuperación', tagline: 'Proteína + fuerza + recuperación', items: ['p73','p82'], regular: 355, price: 319, gift: G, image: 'img/promos/d12.jpg', active: true },
+    { id: 'pk-d13', name: 'Pack Proteína y Fuerza', tagline: 'Músculo + recuperación + rendimiento', items: ['p66','p16'], regular: 224, price: 189, gift: G, image: 'img/promos/d13.jpg', active: true },
+    { id: 'pk-d14', name: 'Pack Proteína y Recuperación', tagline: 'Combo de fuerza, masa y recuperación', items: ['p03','p31'], regular: 265, price: 229, gift: G, image: 'img/promos/d14.jpg', active: true },
+    { id: 'pk-d15', name: 'Pack Volumen y Fuerza', tagline: 'Masa + creatina', items: ['p13','p59'], regular: 215, price: 179, gift: G, image: 'img/promos/d15.jpg', active: true },
+    { id: 'pk-d16', name: 'Pack Volumen y Fuerza', tagline: 'Masa + creatina', items: ['p49','p54'], regular: 210, price: 175, gift: G, image: 'img/promos/d16.jpg', active: true },
+    { id: 'pk-d17', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina', items: ['p48','p58'], regular: 390, price: 349, gift: G, image: 'img/promos/d17.jpg', active: true },
+    { id: 'pk-d18', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina', items: ['p44','p71'], regular: 270, price: 235, gift: G, image: 'img/promos/d18.jpg', active: true },
+    { id: 'pk-d19', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + EAA', items: ['p10','p69','p21'], regular: 385, price: 349, gift: G, image: 'img/promos/d19.jpg', active: true },
+    { id: 'pk-d20', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + BCAA/EAA', items: ['p15','p62','p20'], regular: 361, price: 325, gift: G, image: 'img/promos/d20.jpg', active: true },
+    { id: 'pk-d21', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + Omega-3', items: ['p04','p67','p99'], regular: 566, price: 529, gift: G, image: 'img/promos/d21.jpg', active: true }
   ];
 
   // los productos de los packs arrancan con stock en ambas sedes
@@ -175,8 +189,9 @@ window.MQG_DEFAULTS = (function () {
     moquegua: {
       name: 'Moquegua', title: 'Sede Moquegua',
       address: 'Dirección por confirmar — edítala en el Panel',
-      hours: 'Lun a Sáb 9:00 a.m. – 9:00 p.m. · Dom 10:00 a.m. – 2:00 p.m.',
+      hours: '10:00 a.m. – 8:00 p.m.',
       whatsapp: '51916927604',
+      instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',
       maps: 'https://maps.google.com/?q=Moquegua+Peru',
       cover: 'img/productos/p67.jpg',
       deliveryFee: 0,
@@ -185,8 +200,9 @@ window.MQG_DEFAULTS = (function () {
     ilo: {
       name: 'Ilo', title: 'Sede Ilo',
       address: 'Dirección por confirmar — edítala en el Panel',
-      hours: 'Lun a Sáb 9:00 a.m. – 9:00 p.m. · Dom 10:00 a.m. – 2:00 p.m.',
-      whatsapp: '51916927604',
+      hours: '10:00 a.m. – 7:00 p.m.',
+      whatsapp: '51938344258',
+      instagram: 'https://www.instagram.com/suplementos_mqg_ilo/',
       maps: 'https://maps.google.com/?q=Ilo+Peru',
       cover: 'img/productos/p24.jpg',
       deliveryFee: 5,
@@ -229,7 +245,8 @@ window.MQG_DEFAULTS = (function () {
     instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',
     adminPin: 'mqg2026',
     raffleMonth: new Date().toISOString().slice(0, 7),
-    rafflePrize: 'Un Pack Fuerza Total + Shaker MQG'
+    rafflePrize: 'Un Pack Fuerza Total + Shaker MQG',
+    packAddon: 'Agregando S/ 10 a tu compra te llevas una barra o brownie proteico (Warrior Raw, Warrior Crunch o Brownie MyProtein). Pídelo en Notas al hacer tu pedido.'
   };
 
   return { CATS, products, packs, sedes, prizes, settings };

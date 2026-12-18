@@ -668,3 +668,23 @@ main { overflow-x: clip; }
 .sedepick__opt b { display: block; font: italic 900 22px/1.05 Kanit, sans-serif; text-transform: uppercase; }
 .sedepick__opt em { display: block; font-style: normal; font-size: 12.5px; color: var(--muted, #A3A3A8); }
 .sedepick__opt i { font-style: normal; font-size: 20px; color: var(--gold); }
+
+/* promos con flyer */
+.packs--flyers { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.pack--flyer { padding: 0 0 16px; gap: 12px; }
+.pack--flyer > :not(.pack__flyer) { margin-left: 16px; margin-right: 16px; position: relative; z-index: 1; }
+.pack--flyer h3 { font-size: 19px; }
+.pack--flyer ul { font-size: 13px; }
+.pack__flyer { display: block; padding: 0; border: 0; background: #000; cursor: zoom-in; aspect-ratio: 4 / 5; overflow: hidden; }
+.pack__flyer img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; transition: transform .5s var(--ease); }
+.pack__flyer:hover img, .pack__flyer:focus-visible img { transform: scale(1.035); }
+.pack--flyer .pack__foot { margin-top: auto; }
+.modal__box--flyer { width: min(540px, 100%); background: #000; overflow: hidden auto; }
+.flyer img { display: block; width: 100%; height: auto; }
+.flyer__bar { position: sticky; bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(10, 10, 11, .94); backdrop-filter: blur(6px); }
+.flyer__bar b { display: block; font: 800 15px/1.1 var(--display); text-transform: uppercase; }
+.flyer__bar span { color: var(--gold); font: 800 22px/1.1 var(--display); }
+@media (max-width: 560px) { .packs--flyers { grid-template-columns: 1fr 1fr; gap: 10px; } .pack--flyer > :not(.pack__flyer) { margin-left: 10px; margin-right: 10px; } .pack--flyer h3 { font-size: 15px; } .pack--flyer ul, .pack--flyer .pack__tag { display: none; } .pack--flyer .pack__foot { flex-direction: column; align-items: stretch; gap: 8px; } .pack--flyer .pack__gift { font-size: 11px; } }
+.packs-gift { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border-radius: var(--radius-lg); background: rgba(255, 194, 26, .1); border: 1px solid rgba(255, 194, 26, .3); color: var(--text, #fff); font-size: 14px; }
+.packs-gift > span { font-size: 26px; }
+.packs-gift b { display: block; color: var(--gold); font: 800 13px/1.3 var(--display); text-transform: uppercase; letter-spacing: .04em; }

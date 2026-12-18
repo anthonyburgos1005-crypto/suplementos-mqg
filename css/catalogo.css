@@ -151,3 +151,13 @@ h2.cat small { font: 700 10px Manrope, sans-serif; color: var(--mut); text-trans
 }
 .fine--top { margin: -2px 0 8px; }
 .combo li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* promos con flyer */
+.fl-note { margin: 0 0 8px; padding: 7px 12px; border-radius: 10px; background: #FFF4D6; color: #6B4A00; font: 700 11px/1.3 Manrope, sans-serif; }
+.flyers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fl { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; break-inside: avoid; }
+.fl img { display: block; width: 100%; aspect-ratio: 640 / 799; object-fit: cover; }
+.fl figcaption { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px 6px; }
+.fl figcaption span { font: italic 900 11px/1.05 Kanit, sans-serif; text-transform: uppercase; }
+.fl figcaption small { display: block; font: 600 8.5px/1.2 Manrope, sans-serif; text-transform: none; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+.fl figcaption b { font: 900 16px/1 Kanit, sans-serif; white-space: nowrap; }

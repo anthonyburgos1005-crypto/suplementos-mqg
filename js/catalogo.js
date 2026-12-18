@@ -72,12 +72,21 @@
         }).join('') + '</div></section>';
     }
     const K = packs();
-    if (K.length) {
-      html += '<section class="pg">' + band('Todo el año', 'Packs <span>MQG</span>', 'Combos armados con regalo incluido.') + '<div class="packs">' + K.map((pk) => {
-        const items = pk.items.map(M.product).filter(Boolean), reg = M.packRegular(pk);
+    const F = K.filter((pk) => pk.image), addon = M.db.settings.packAddon;
+    if (F.length) {
+      // promos con flyer: el flyer ya trae todo (productos, precio y regalo)
+      const g = F.every((pk) => pk.gift && pk.gift === F[0].gift) ? F[0].gift : '';
+      html += '<section class="pg">' + band('Catálogo exclusivo', F.length + ' <span>promociones</span>', 'Packs armados con precio especial.' + (g ? ' Todos traen de regalo: <b>' + esc(g) + '</b>.' : '')) +
+        (addon ? '<p class="fl-note">＋ ' + esc(addon) + '</p>' : '') +
+        '<div class="flyers">' + F.map((pk) => '<figure class="fl"><img src="' + esc(pk.image) + '" alt=""><figcaption><span>' + esc(pk.name) + '<small>' + esc(pk.tagline || '') + '</small></span><b>' + money(pk.price) + '</b></figcaption></figure>').join('') + '</div></section>';
+    }
+    const K2 = K.filter((pk) => !pk.image);
+    if (K2.length) {
+      html += '<section class="pg">' + band('Todo el año', 'Packs <span>MQG</span>', 'Combos armados con regalo incluido.') + '<div class="packs">' + K2.map((pk) => {
+        const items = pk.items.map(M.product).filter(Boolean), reg = M.packShown(pk);
         return '<article class="pack pack--' + esc(pk.theme || 'gold') + '"><div class="pack__im">' + items.slice(0, 3).map((p) => '<img src="' + esc(p.thumb) + '" alt="">').join('') + '</div>' +
           '<div class="pack__tx">' + (pk.badge ? '<small>' + esc(pk.badge) + '</small>' : '') + '<h3>' + esc(pk.name) + '</h3>' + (pk.tagline ? '<p>' + esc(pk.tagline) + '</p>' : '') +
-          '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span>· ' + esc(p.detail) + '</span></li>').join('') + '</ul>' +
+          '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span>· ' + esc(p.detail) + '</span></li>').join('') + (pk.extras || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
           (pk.gift ? '<span class="gift">🎁 Regalo: ' + esc(pk.gift) + '</span>' : '') +
           '<div class="pack__pr">' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + '<b>' + money(pk.price) + '</b>' + (reg > pk.price ? '<em>Ahorras ' + money(reg - pk.price) + '</em>' : '') + '</div></div></article>';
       }).join('') + '</div></section>';

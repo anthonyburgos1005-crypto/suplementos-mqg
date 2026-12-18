@@ -46,7 +46,7 @@
     }
     const packs = M.db.packs.filter((pk) => pk.active);
     if (packs.length) html += '<section class="cat"><h2>Packs <em>· todo el año</em></h2><div class="packs">' + packs.map((pk) => {
-      const items = pk.items.map(M.product).filter(Boolean), reg = M.packRegular(pk);
+      const items = pk.items.map(M.product).filter(Boolean), reg = M.packShown(pk);
       return '<article><div class="pk__im">' + items.slice(0, 3).map((p) => '<img src="' + esc(p.thumb) + '" alt="">').join('') + '</div><div><h3>' + esc(pk.name) + '</h3><ul>' + items.map((p) => '<li>' + esc(p.name + ' · ' + p.detail) + '</li>').join('') + '</ul>' +
         (pk.gift ? '<small class="gift">🎁 Regalo: ' + esc(pk.gift) + '</small>' : '') + '<p class="pr">' + (reg > pk.price ? '<s>' + money(reg) + '</s> ' : '') + '<b>' + money(pk.price) + '</b></p></div></article>';
     }).join('') + '</div></section>';
