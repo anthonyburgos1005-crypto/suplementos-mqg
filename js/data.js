@@ -189,7 +189,7 @@ window.MQG_DEFAULTS = (function () {
     moquegua: {
       name: 'Moquegua', title: 'Sede Moquegua',
       address: 'Dirección por confirmar — edítala en el Panel',
-      hours: '10:00 a.m. – 8:00 p.m.',
+      hours: 'Lun a Sáb 10:00 a.m. – 8:00 p.m. · Domingo cerrado',
       whatsapp: '51916927604',
       instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',
       maps: 'https://maps.google.com/?q=Moquegua+Peru',
@@ -200,7 +200,7 @@ window.MQG_DEFAULTS = (function () {
     ilo: {
       name: 'Ilo', title: 'Sede Ilo',
       address: 'Dirección por confirmar — edítala en el Panel',
-      hours: '10:00 a.m. – 7:00 p.m.',
+      hours: 'Lun a Sáb 10:00 a.m. – 7:00 p.m. · Domingo cerrado',
       whatsapp: '51938344258',
       instagram: 'https://www.instagram.com/suplementos_mqg_ilo/',
       maps: 'https://maps.google.com/?q=Ilo+Peru',
