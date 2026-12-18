@@ -53,7 +53,7 @@
     return '<section class="pg cover"><i class="cv__sun" aria-hidden="true"></i><i class="cv__waves" aria-hidden="true"></i>' +
       '<div class="cv__top"><img src="img/logo.jpg" alt=""><div><b>Suplementos MQG</b><span>Moquegua · Ilo</span></div><em>Verano ' + new Date(Date.now() + 20 * 864e5).getFullYear() + '</em></div>' +
       '<div class="cv__title"><h1>' + T[0] + '<span>' + T[1] + '</span></h1><p>' + esc(T[2]) + '</p></div>' +
-      '<div class="cv__pics">' + pick.map((p, i) => '<img class="cv__pic cv__pic--' + i + '" src="' + esc(p.thumb) + '" alt="">').join('') + '</div>' +
+      '<div class="cv__pics">' + pick.map((p, i) => '<img class="cv__pic cv__pic--' + i + '" src="' + esc(p.img || p.thumb) + '" alt="">').join('') + '</div>' +
       '<ul class="cv__perks">' + perks.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
       contact('ct--cover') +
       '<div class="cv__foot"><span>' + (web ? 'Pide por la web: <b>' + esc(web) + '</b>' : 'Pide por nuestra web o por WhatsApp') + '</span><span>Precios al ' + esc(date) + ' · Sujetos a stock de cada sede</span></div></section>';
@@ -70,7 +70,7 @@
         '<p class="fine fine--top">Precio final de la proteína + el quemador juntos, con 1 regalo a escoger. Quemadores americanos marcados con <em class="usa">USA</em>.</p>' +
         '<div class="combos">' + P.map((p) => {
           const rows = B.map((b) => { const k = M.comboOf({ id: p.id, burner: b.id, gift: gifts[0] }); return k ? '<li><img src="' + esc(b.p.thumb) + '" alt=""><span>' + esc(b.p.name) + (b.us ? ' <em>USA</em>' : '') + '</span><b>' + money2(k.price) + '</b></li>' : ''; }).join('');
-          return '<article class="combo"><div class="combo__hd"><img src="' + esc(p.thumb) + '" alt=""><div><small>' + esc(p.brand) + '</small><h3>' + esc(p.name) + '</h3><span>' + esc(p.detail) + '</span><em>Sola ' + money(M.unitPrice(p)) + '</em></div></div><p class="combo__plus">+ tu quemador</p><ul>' + rows + '</ul></article>';
+          return '<article class="combo"><div class="combo__hd"><img src="' + esc(p.img || p.thumb) + '" alt=""><div><small>' + esc(p.brand) + '</small><h3>' + esc(p.name) + '</h3><span>' + esc(p.detail) + '</span><em>Sola ' + money(M.unitPrice(p)) + '</em></div></div><p class="combo__plus">+ tu quemador</p><ul>' + rows + '</ul></article>';
         }).join('') + '</div></section>';
     }
     const K = packs();
@@ -78,9 +78,14 @@
     if (F.length) {
       // promos con flyer: el flyer ya trae todo (productos, precio y regalo)
       const g = F.every((pk) => pk.gift && pk.gift === F[0].gift) ? F[0].gift : '';
-      html += '<section class="pg">' + band('Catálogo exclusivo', F.length + ' <span>promociones</span>', 'Packs armados con precio especial.' + (g ? ' Todos traen de regalo: <b>' + esc(g) + '</b>.' : '')) +
-        (addon ? '<p class="fl-note">＋ ' + esc(addon) + '</p>' : '') +
-        '<div class="flyers">' + F.map((pk) => '<figure class="fl"><img src="' + esc(pk.image) + '" alt=""><figcaption><span>' + esc(pk.name) + '<small>' + esc(pk.tagline || '') + '</small></span><b>' + money(pk.price) + '</b></figcaption></figure>').join('') + '</div></section>';
+      // 4 por hoja, con el flyer en alta calidad (img/promos/hd) si existe
+      const hd = (s) => String(s).replace(/^img\/promos\/(d\d+\.jpg)$/, 'img/promos/hd/$1');
+      const card = (pk, n) => { const reg = M.packShown(pk); return '<figure class="fl"><img src="' + esc(hd(pk.image)) + '" alt=""><figcaption><i>' + n + '</i><span>' + esc(pk.name) + '<small>' + esc(pk.tagline || '') + '</small></span><b>' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + money(pk.price) + '</b></figcaption></figure>'; };
+      for (let i = 0; i < F.length; i += 4) {
+        html += '<section class="pg pg--fl">' + (i ? '<div class="fl-hd"><b>Catálogo exclusivo · ' + F.length + ' promociones</b><span>' + (i / 4 + 1) + ' / ' + Math.ceil(F.length / 4) + '</span></div>'
+          : band('Catálogo exclusivo', F.length + ' <span>promociones</span>', 'Packs armados con precio especial.' + (g ? ' Todos traen de regalo: <b>' + esc(g) + '</b>.' : '')) + (addon ? '<p class="fl-note">＋ ' + esc(addon) + '</p>' : '')) +
+          '<div class="flyers">' + F.slice(i, i + 4).map((pk, k) => card(pk, i + k + 1)).join('') + '</div></section>';
+      }
     }
     const K2 = K.filter((pk) => !pk.image);
     if (K2.length) {
@@ -103,7 +108,7 @@
     return groups.map((g, i) => '<section class="pg' + (i ? ' pg--flow' : '') + '">' + (i ? '' : band('Productos por unidad', 'Todo <span>MQG</span>', 'Precio por unidad.' + (pct ? ' En tu primera compra por la web tienes <b>−' + pct + '%</b> extra.' : ''))) +
       '<h2 class="cat">' + esc(g.c.name) + '<small>' + g.list.length + ' productos</small></h2><div class="grid">' + g.list.map((p) => {
         const u = M.unitPrice(p);
-        return '<article class="pc"><div class="pc__im"><img src="' + esc(p.thumb) + '" alt="">' + (u < p.price ? '<span class="pc__off">−' + Math.round((1 - u / p.price) * 100) + '%</span>' : '') + '</div>' +
+        return '<article class="pc"><div class="pc__im"><img src="' + esc(p.img || p.thumb) + '" alt="">' + (u < p.price ? '<span class="pc__off">−' + Math.round((1 - u / p.price) * 100) + '%</span>' : '') + '</div>' +
           '<small>' + esc(p.brand) + '</small><h3>' + esc(p.name) + '</h3><span class="pc__d">' + esc(p.detail) + '</span>' + (p.gift ? '<span class="gift">🎁 ' + esc(p.gift) + '</span>' : '') +
           '<div class="pc__pr">' + (u < p.price ? '<s>' + money(p.price) + '</s>' : '') + '<b>' + money(u) + '</b></div>' +
           (pct ? '<span class="pc__web">Web 1ra compra: ' + money2(Math.round(u * (100 - pct)) / 100) + '</span>' : '') + '</article>';
