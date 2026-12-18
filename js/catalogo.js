@@ -17,20 +17,22 @@
   const web = /github\.io|localhost|127\.0\.0\.1/.test(location.hostname) ? '' : (location.host + location.pathname.replace(/catalogo\.html$/, '')).replace(/\/$/, '');
   const date = new Date().toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
   const phone = (w) => { const d = String(w || '').replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, ''); return d.length === 9 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6) : d; };
-  const real = (k, f) => { const v = (M.db.sedes[k] || {})[f]; const def = ((D.sedes || {})[k] || {})[f]; return v && v !== def && !/por confirmar/i.test(v) ? v : ''; };
+  // oculta los textos de relleno de antes (dirección por confirmar, horario de ejemplo)
+  const PLACEHOLDER = /por confirmar|Lun a Sáb 9:00 a\.m\. – 9:00 p\.m\. · Dom 10:00/i;
+  const real = (k, f) => { const v = (M.db.sedes[k] || {})[f]; return v && !PLACEHOLDER.test(v) ? v : ''; };
 
   function sedes() {
     const keys = sedeQ ? [sedeQ] : ['moquegua', 'ilo'];
     return keys.filter((k) => M.db.sedes[k]).map((k) => {
       const s = M.db.sedes[k], fee = Number(s.deliveryFee) || 0;
-      return { k, name: s.name, wa: phone(s.whatsapp), fee: fee ? 'Delivery en ' + s.name + ' por ' + money(fee) : 'Delivery GRATIS en ' + s.name, address: real(k, 'address'), hours: real(k, 'hours') };
+      return { k, name: s.name, wa: phone(s.whatsapp), fee: fee ? 'Delivery en ' + s.name + ' por ' + money(fee) : 'Delivery GRATIS en ' + s.name, address: real(k, 'address'), hours: real(k, 'hours'), ig: ((M.igOf ? M.igOf(k) : '') || '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/[/?#].*$/, '') };
     });
   }
   function contact(cls) {
     const list = sedes(), sameWa = list.length > 1 && list.every((s) => s.wa === list[0].wa);
     return '<div class="ct ' + (cls || '') + '">' + list.map((s) => '<div class="ct__s"><small>Sede</small><b>' + esc(s.name) + '</b>' +
       (sameWa ? '' : '<span class="ct__wa">WhatsApp ' + esc(s.wa) + '</span>') + '<span>' + esc(s.fee) + '</span>' +
-      (s.address ? '<span>' + esc(s.address) + '</span>' : '') + (s.hours ? '<span>' + esc(s.hours) + '</span>' : '') + '</div>').join('') +
+      (s.address ? '<span>' + esc(s.address) + '</span>' : '') + (s.hours ? '<span>Horario: ' + esc(s.hours) + '</span>' : '') + (s.ig ? '<span>Instagram @' + esc(s.ig) + '</span>' : '') + '</div>').join('') +
       (sameWa ? '<div class="ct__s ct__one"><small>Pedidos</small><b>WhatsApp</b><span class="ct__wa">' + esc(list[0].wa) + '</span></div>' : '') + '</div>';
   }
   const band = (k, t, sub) => '<header class="band"><img src="img/logo.jpg" alt=""><div><small>' + esc(k) + '</small><h2>' + t + '</h2>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><i class="band__sun" aria-hidden="true"></i></header>';
