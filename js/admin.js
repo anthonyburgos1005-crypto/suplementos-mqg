@@ -259,8 +259,21 @@
   }
 
   // ================= PACKS Y REGALOS =================
+  // combos de Navidad Fitness (packs con group): se editan igual que un pack, pero van en su propia tabla
+  const packRow = (pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname"><b>' + esc(pk.name) + '</b><small>' + esc(pk.gift ? '🎁 ' + pk.gift : '') + '</small></td>' +
+    '<td class="n">' + money(M.packShown(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td>' +
+    '<td><button class="toggle" data-packtg aria-pressed="' + !!pk.active + '" aria-label="Visible"></button></td><td><button class="tbtn" data-editpack>Editar</button></td></tr>';
+  function navfitPanel() {
+    const g = db().packs.filter((pk) => pk.group);
+    if (!g.length) return '';
+    const sec = (t, list) => list.length ? '<details class="panel nf-adm"><summary><b>' + esc(t) + '</b> · ' + list.length + ' combos (' + list.filter((p) => p.active).length + ' visibles)</summary>' +
+      '<div class="tbl-wrap"><table><thead><tr><th>Combo</th><th class="n">Precio normal</th><th class="n">Precio combo</th><th>Visible</th><th></th></tr></thead><tbody>' + list.map(packRow).join('') + '</tbody></table></div></details>' : '';
+    return '<h3 class="sub">Combos Navidad Fitness</h3><p class="muted" style="margin:-4px 0 10px">Salen en la tienda en la sección “Combos + creatina”. Toca un grupo para verlos. Cada creatina a escoger es un combo aparte: si apagas uno, esa opción deja de salir.</p>' +
+      sec('Combo 1 y Combo 2', g.filter((p) => p.group === 'cx')) + sec('Combos con 3 regalos', g.filter((p) => p.group === 'cg'));
+  }
   views.packs = function () {
     const st = db().settings;
+    const packsMain = db().packs.filter((pk) => !pk.group);
     main().innerHTML = '<div class="ph"><div><h2>Packs y regalos</h2><p>Promociones en combo y reglas de regalos.</p></div><div class="bar"><button class="tbtn tbtn--gold" data-newpack>+ Nuevo pack</button></div></div>' +
       '<div class="panel"><h3>Reglas de precio y regalo</h3><form class="form" id="giftForm"><div class="grid3">' +
       '<label>Descuento 1ra compra web (%)<input name="firstPct" type="number" min="0" max="50" value="' + st.firstPct + '"></label>' +
@@ -270,12 +283,12 @@
       '<div><button class="btn btn--gold btn--sm">Guardar reglas</button></div></form></div>' +
       comboPanel() + '<h3 class="sub">Packs</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Pack</th><th>Productos</th><th class="n">Precio normal</th><th class="n">Precio pack</th><th>Regalo</th><th>Visible</th><th></th></tr></thead><tbody>' +
-      (db().packs.length ? db().packs.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname">' + (pk.image ? '<img src="' + esc(pk.image) + '" alt="" style="width:54px;height:68px;object-fit:cover;object-position:top;border-radius:8px;float:left;margin-right:10px">' : '') + '<b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
+      (packsMain.length ? packsMain.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname">' + (pk.image ? '<img src="' + esc(pk.image) + '" alt="" style="width:54px;height:68px;object-fit:cover;object-position:top;border-radius:8px;float:left;margin-right:10px">' : '') + '<b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
         '<td><ul class="items-list">' + pk.items.map((id) => { const p = M.product(id); return '<li>' + (p ? esc(p.name + ' · ' + p.detail) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>') + '</li>'; }).join('') + '</ul></td>' +
         '<td class="n">' + money(M.packShown(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td><td>' + esc(pk.gift || '—') + '</td>' +
         '<td><button class="toggle" data-packtg aria-pressed="' + !!pk.active + '" aria-label="Visible"></button></td>' +
         '<td><button class="tbtn" data-editpack>Editar</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no hay packs.</td></tr>') +
-      '</tbody></table></div>';
+      '</tbody></table></div>' + navfitPanel();
     $('#giftForm').addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
       st.firstPct = Math.max(0, Number(f.firstPct.value) || 0); st.giftThreshold = Math.max(0, Number(f.giftThreshold.value) || 0); st.thresholdGift = f.thresholdGift.value.trim(); st.packAddon = f.packAddon.value.trim();

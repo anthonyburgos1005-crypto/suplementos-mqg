@@ -57,3 +57,7 @@ table:not(.mx) th:nth-child(1) { width: 44px; }
 table:not(.mx) th:nth-child(2) { width: 36%; }
 table:not(.mx) th:nth-child(4), table:not(.mx) th:nth-child(5) { width: 16%; }
 .mx th:nth-child(1) { width: 34%; }
+/* combos + creatina: la creatina a escoger va en su propia línea */
+td.n.nf { white-space: normal; width: 26%; }
+td.n.nf small { font-size: 9.5px; line-height: 1.2; }
+td.n.nf .nf__c { color: #8A6A00; }

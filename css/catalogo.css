@@ -167,3 +167,7 @@ h2.cat small { font: 700 10px Manrope, sans-serif; color: var(--mut); text-trans
 .fl figcaption b { font: 900 22px/1 Kanit, sans-serif; white-space: nowrap; text-align: right; }
 .fl figcaption s { display: block; font: 700 10px Manrope, sans-serif; color: #9A9AA2; }
 .end { break-inside: avoid; }
+/* flyers de Navidad Fitness: uno por hoja, grande */
+.pg--nf { break-before: page; }
+.nf-sheet { display: block; margin: 0 auto; height: 254mm; width: auto; max-width: 100%; object-fit: contain; border-radius: 4mm; box-shadow: 0 2mm 6mm rgba(0, 0, 0, .18); }
+.pg--nf .band + .nf-sheet { height: 222mm; }

@@ -10,10 +10,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css?v=20261224">
-  <link rel="stylesheet" href="css/navidad.css?v=20261224">
-  <link rel="stylesheet" href="css/verano.css?v=20261224">
-  <script src="js/navidad.js?v=20261224"></script>
+  <link rel="stylesheet" href="css/styles.css?v=20261226">
+  <link rel="stylesheet" href="css/navidad.css?v=20261226">
+  <link rel="stylesheet" href="css/verano.css?v=20261226">
+  <script src="js/navidad.js?v=20261226"></script>
 </head>
 <body>
 
@@ -30,6 +30,7 @@
     <nav class="nav__links" aria-label="Secciones">
       <a href="#catalogo">Catálogo</a>
       <a href="#verano">Promos</a>
+      <a href="#navfit">Combos</a>
       <a href="#packs">Packs</a>
       <a href="#ruleta">Ruleta</a>
       <a href="#tarjeta">Tarjeta MQG</a>
@@ -112,6 +113,26 @@
       <p class="verano__step">2 · Elige tu proteína y tu regalo:</p>
       <div class="combos" id="combos"></div>
       <div class="combos__more"><button class="btn btn--ghost" id="combosMore" hidden></button></div>
+    </div>
+  </section>
+
+  <!-- NAVIDAD FITNESS: COMBOS CON CREATINA -->
+  <section class="section section--alt nfit" id="navfit" hidden>
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="kicker">Navidad Fitness · Diciembre 2026</p>
+          <h2 class="sec-title">Combos<br><span class="hl">+ creatina</span></h2>
+        </div>
+        <p class="lead">Tu proteína o ganador con creatina a precio especial. Envío gratis, pago contra entrega y asesoría personalizada. Stock sujeto a disponibilidad.</p>
+      </div>
+      <div class="nf-tabs" role="tablist" aria-label="Tipo de combo">
+        <button role="tab" data-nftab="cx" aria-selected="true">Combo 1 y Combo 2</button>
+        <button role="tab" data-nftab="cg" aria-selected="false">Combos con 3 regalos</button>
+      </div>
+      <div class="chips" id="nfFams" role="tablist" aria-label="Proteína"></div>
+      <div class="nf-info" id="nfInfo"></div>
+      <div id="nfBody"></div>
     </div>
   </section>
 
@@ -323,9 +344,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="js/config.js?v=20261224"></script>
-<script src="js/data.js?v=20261224"></script>
-<script src="js/store.js?v=20261224"></script>
-<script src="js/app.js?v=20261224"></script>
+<script src="js/config.js?v=20261226"></script>
+<script src="js/data.js?v=20261226"></script>
+<script src="js/store.js?v=20261226"></script>
+<script src="js/app.js?v=20261226"></script>
 </body>
 </html>

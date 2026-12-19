@@ -133,3 +133,8 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .cb-b { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2, rgba(255,255,255,.03)); }
 .cb-prots { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 14px; max-height: 340px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
 .cb-prots label.check { font-size: 14px; padding: 4px; }
+/* combos de Navidad Fitness en el panel: grupos plegables */
+.nf-adm { padding: 0; }
+.nf-adm summary { cursor: pointer; padding: 14px 16px; list-style-position: inside; }
+.nf-adm[open] summary { border-bottom: 1px solid var(--line); }
+.nf-adm .tbl-wrap { margin: 0; border: 0; }

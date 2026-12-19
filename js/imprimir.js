@@ -44,7 +44,30 @@
     } else {
       html += '<p class="fine">Las promos de proteína + quemador no están activas.</p>';
     }
-    const packs = M.db.packs.filter((pk) => pk.active);
+    const nf = M.db.packs.filter((pk) => pk.active && pk.group);
+    const cx = nf.filter((pk) => pk.group === 'cx'), cg = nf.filter((pk) => pk.group === 'cg');
+    const uniq = (a) => a.filter((x, i) => a.indexOf(x) === i);
+    if (cx.length) {
+      const bases = uniq(cx.map((pk) => pk.items[0]));
+      const cell = (b, t) => { const o = cx.filter((pk) => pk.items[0] === b && Number(pk.tier) === t); if (!o.length) return '<td class="n">—</td>';
+        const prs = uniq(o.map((pk) => pk.price)), reg = M.packShown(o[0]);
+        return '<td class="n nf"><b>' + prs.map(money).join(' / ') + '</b><small>antes ' + money(reg) + '</small><small class="nf__c">' + esc(o.map((pk) => String(pk.name).split(' + creatina ')[1] || '').join(' o ')) + '</small></td>'; };
+      html += '<section class="cat"><h2>Combos + creatina <em>· Navidad Fitness</em></h2><p class="how">Combo 1: creatina Ultimate 120 g o Universe 150 g. Combo 2: creatina Supreme 250 g o Level Pro 250 g. Todos con shaker de regalo.</p>' +
+        '<table><thead><tr><th></th><th>Proteína</th><th class="n">Sola</th><th class="n">Combo 1</th><th class="n">Combo 2</th></tr></thead><tbody>' +
+        bases.map((b) => { const p = M.product(b); if (!p) return ''; const f = cx.find((pk) => pk.items[0] === b);
+          return '<tr><td class="im"><img src="' + esc(p.thumb) + '" alt=""></td><td><b>' + esc(f.fam + ' ' + (f.size || '')) + '</b><small>' + esc(p.detail) + '</small></td><td class="n">' + money(M.unitPrice(p)) + '</td>' + cell(b, 1) + cell(b, 2) + '</tr>'; }).join('') +
+        '</tbody></table></section>';
+    }
+    if (cg.length) {
+      const fams = uniq(cg.map((pk) => pk.fam)), creas = uniq(cg.map((pk) => pk.items[1]));
+      html += '<section class="cat"><h2>Combos con 3 regalos <em>· Navidad Fitness</em></h2><p class="how">Proteína + creatina. Regalo: <b>' + esc(cg[0].gift || '') + '</b>.</p>' +
+        '<table class="mx"><thead><tr><th colspan="2">Creatina</th>' + fams.map((f) => '<th class="n"><b>' + esc(f) + '</b></th>').join('') + '</tr></thead><tbody>' +
+        creas.map((c) => { const p = M.product(c); if (!p) return ''; const lbl = String((cg.find((pk) => pk.items[1] === c) || {}).name || '').split(' + ').slice(1).join(' + ');
+          return '<tr><td class="im"><img src="' + esc(p.thumb) + '" alt=""></td><td><b>' + esc(lbl || p.name) + '</b><small>' + esc(p.detail) + '</small></td>' +
+            fams.map((f) => { const pk = cg.find((x) => x.fam === f && x.items[1] === c); return '<td class="n">' + (pk ? '<b>' + money(pk.price) + '</b>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody></table></section>';
+    }
+    const packs = M.db.packs.filter((pk) => pk.active && !pk.group);
     if (packs.length) html += '<section class="cat"><h2>Packs <em>· todo el año</em></h2><div class="packs">' + packs.map((pk) => {
       const items = pk.items.map(M.product).filter(Boolean), reg = M.packShown(pk);
       return '<article><div class="pk__im">' + items.slice(0, 3).map((p) => '<img src="' + esc(p.thumb) + '" alt="">').join('') + '</div><div><h3>' + esc(pk.name) + '</h3><ul>' + items.map((p) => '<li>' + esc(p.name + ' · ' + p.detail) + '</li>').join('') + '</ul>' +

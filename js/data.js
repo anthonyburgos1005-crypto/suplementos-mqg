@@ -89,6 +89,7 @@ window.MQG_DEFAULTS = (function () {
     ['p82', 'Creatine Micronized', 'Applied Nutrition', 'creatinas', '1 kg · 200 serv.', 199],
     ['p96', '100% Creatine', 'Universe Nutrition', 'creatinas', '300 g', 120],
     ['p99', 'Creatine Monohydrate', 'Nutrex', 'creatinas', '300 g · 60 serv.', 110],
+    ['p100', 'Creatine', 'BPI Sports', 'creatinas', 'Monohidratada', 99],
     // Aminoácidos
     ['p10', 'EAA Xpress', 'Scitec Nutrition', 'aminoacidos', 'Peach Ice Tea', 129],
     ['p12', 'Citrulline Malate', 'Primaforce', 'aminoacidos', '200 g', 99],
@@ -178,6 +179,39 @@ window.MQG_DEFAULTS = (function () {
     { id: 'pk-d20', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + BCAA/EAA', items: ['p15','p62','p20'], regular: 361, price: 325, gift: G, image: 'img/promos/d20.jpg', active: true },
     { id: 'pk-d21', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + Omega-3', items: ['p04','p67','p99'], regular: 566, price: 529, gift: G, image: 'img/promos/d21.jpg', active: true }
   ];
+
+  // Navidad Fitness · diciembre 2026: combos con creatina (flyers en img/promos/navidad).
+  // group 'cx': Combo 1 y Combo 2 de cada proteína, con 2 creatinas a escoger (un pack por creatina).
+  // group 'cg': combos de proteína + creatina con 3 regalos. sheet: el flyer donde sale.
+  const NF = 'img/promos/navidad/';
+  const CXO = { 1: [['p45', 'Ultimate 120 g'], ['p40', 'Universe 150 g']], 2: [['p20', 'Supreme 250 g'], ['p39', 'Level Pro 250 g']] };
+  // [familia, flyer, proteína, tamaño, combo 1 regular, combo 1 precio, combo 2 regular, combo 2 precio]
+  const CX = [
+    ['BigM', 'n04', 'p55', '1 kg', 160, 134, 175, 144], ['BigM', 'n04', 'p51', '3 kg', 179, 154, 195, 164], ['BigM', 'n04', 'p50', '5 kg', 230, 204, 245, 214],
+    ['Mass Pro', 'n05', 'p23', '10 lb', 270, 245, 285, 255], ['Mass Pro', 'n05', 'p26', '15 lb', 315, 289, 330, 299],
+    ['Nitro Whey', 'n06', 'p63', '1.1 kg', 170, 144, 185, 154], ['Nitro Whey', 'n06', 'p02', '3 kg', 250, 224, 265, 234], ['Nitro Whey', 'n06', 'p77', '5 kg', 350, 324, 365, 334],
+    ['Whey Gold Pro', 'n07', 'p62', '2.4 lb', 215, 189, 230, 199], ['Whey Gold Pro', 'n07', 'p58', '5.5 lb', 300, 275, 315, 285],
+    ['ISO Whey', 'n08', 'p71', '1.1 kg', 205, 179, 220, 189], ['ISO Whey', 'n08', 'p98', '3 kg', 345, 319, 360, 329], ['ISO Whey', 'n08', 'p84', '5 kg', 489, 425, 505, 435],
+    ['ISO Gold Whey', 'n09', 'p69', '2.4 lb', 230, 205, 245, 215], ['ISO Gold Whey', 'n09', 'p67', '5.5 lb', 400, 375, 415, 385],
+    ['Whey Pro', 'n10', 'p60', '1.1 kg', 135, 105, 150, 119], ['Whey Pro', 'n10', 'p31', '3 kg', 195, 169, 210, 179], ['Whey Pro', 'n10', 'p74', '5 kg', 245, 219, 260, 229]
+  ];
+  CX.forEach(([fam, sh, pid, size, r1, p1, r2, p2]) => [[1, r1, p1], [2, r2, p2]].forEach(([tier, reg, price]) => CXO[tier].forEach(([cid, cl], k) => packs.push({
+    id: 'cx-' + pid + '-' + tier + 'ab'[k], group: 'cx', fam, size, tier, name: 'Combo ' + tier + ' · ' + fam + ' ' + size + ' + creatina ' + cl,
+    tagline: fam + ' ' + size + ' + creatina ' + cl + ' + shaker', items: [pid, cid], regular: reg, price, gift: 'Shaker MQG', sheet: NF + sh + '.jpg', active: true
+  }))));
+  // creatinas de los combos con regalos, en el orden de los flyers
+  const CGC = [['p100', 'BPI Creatine'], ['p13', 'RC Creatine XS'], ['p03', 'Dragon Pharma Creatine'], ['p46', 'Insane Labz Creatine'], ['p01', 'Innovate Crea One'],
+    ['p44', 'Ultimate Nutrition Creatine'], ['p14', 'CreaKong Creatine'], ['p96', 'Universe 100% Creatine'], ['p06', 'ADN Creatine'], ['p19', 'Evogen Creatine'],
+    ['p79', 'Level Pro Creatine'], ['p22', 'Impact Creatine (MyProtein)'], ['p80', 'Dymatize Creatine'], ['p48', 'Optimum Nutrition Creatine']];
+  const CG = [
+    ['BigM 1 kg', 'n01', 'p55', [164, 164, 180, 180, 180, 184, 184, 194, 184, 180, 184, 200, 204, 204]],
+    ['ISO Whey 1.1 kg', 'n02', 'p71', [204, 204, 210, 210, 210, 214, 214, 220, 214, 220, 224, 240, 244, 244]],
+    ['Nitro Whey 1.1 kg', 'n03', 'p63', [174, 174, 180, 180, 174, 184, 184, 194, 184, 190, 194, 210, 214, 214]]
+  ];
+  CG.forEach(([fam, sh, pid, prices]) => CGC.forEach(([cid, cl], k) => packs.push({
+    id: 'cg-' + pid + '-' + cid, group: 'cg', fam, name: 'Combo ' + fam + ' + ' + cl, tagline: fam + ' + ' + cl,
+    items: [pid, cid], price: prices[k], gift: 'Shaker MQG + Straps + Botella X-B', sheet: NF + sh + '.jpg', active: true
+  })));
 
   // los productos de los packs arrancan con stock en ambas sedes
   packs.forEach((pk) => pk.items.forEach((id) => {

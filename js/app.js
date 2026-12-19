@@ -15,6 +15,7 @@
     sede: ls.get('mqg_sede', 'moquegua'),
     cart: ls.get('mqg_cart', []),
     combo: ls.get('mqg_combo', {}), burnerAll: '', comboAll: false,
+    nfTab: 'cx', nfFam: '', nfOpt: {},
     phone: ls.get('mqg_phone', ''),
     cat: 'all', q: '', sort: 'top',
     spin: null, rot: 0, spinning: false
@@ -141,7 +142,7 @@
 
   // ---------- packs y regalos ----------
   function renderPacks() {
-    const all = db().packs.filter((p) => p.active);
+    const all = db().packs.filter((p) => p.active && !p.group);   // los combos de Navidad Fitness van en su propia sección
     const featured = all.filter((p) => p.featured);
     const packs = all.filter((p) => !p.featured);
     $('#promoBento').hidden = !featured.length; $('#packsSub').hidden = !featured.length || !packs.length;
@@ -190,6 +191,61 @@
     rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
     rules.push(['⟳', 'Ruleta en cada compra', 'Se activa cuando confirmamos tu pago: descuentos y regalos para el siguiente.']);
     $('#giftRules').innerHTML = rules.map((r) => '<div class="gift-rule"><span class="gift-rule__i">' + r[0] + '</span><div><b>' + esc(r[1]) + '</b>' + esc(r[2]) + '</div></div>').join('');
+    observeReveal();
+  }
+
+  // ---------- Navidad Fitness: combos con creatina ----------
+  const nfPacks = (g) => db().packs.filter((p) => p.active && p.group === g && p.items.every((id) => M.product(id) && M.product(id).active !== false));
+  const nfFams = (list) => list.reduce((a, p) => (a.includes(p.fam) ? a : a.concat(p.fam)), []);
+  const nfBtn = (pk, label) => { const st = M.packStock(pk, S.sede); return '<button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled>Agotado en ' + esc(sedeName(S.sede)) : '>' + label) + '</button>'; };
+  // nombre corto de la creatina de un combo 1/2: "Ultimate 120 g"
+  const nfCrea = (pk) => String(pk.name).split(' + creatina ')[1] || (M.product(pk.items[1]) || {}).name || '';
+  // tarjeta de una proteína con su Combo 1 y Combo 2 (cada combo: 2 creatinas a escoger)
+  function nfRow(base, list) {
+    const p = M.product(base);
+    const box = (tier) => {
+      const opts = list.filter((pk) => Number(pk.tier) === tier);
+      if (!opts.length) return '';
+      const key = base + '-' + tier;
+      let pk = opts.find((o) => o.id === S.nfOpt[key]);
+      if (!pk) pk = opts.find((o) => M.packStock(o, S.sede) > 0) || opts[0];
+      const reg = M.packShown(pk);
+      return '<div class="nfx__c"><h4>Combo ' + tier + '</h4><p>Escoge tu creatina · shaker de regalo</p>' +
+        '<div class="nfx__opts" role="radiogroup" aria-label="Creatina del combo ' + tier + '">' + opts.map((o) => { const c = M.product(o.items[1]); const out = M.packStock(o, S.sede) <= 0;
+          return '<label class="' + (out ? 'is-out' : '') + '"><input type="radio" name="nf-' + esc(key) + '" value="' + esc(o.id) + '" data-nfopt="' + esc(key) + '"' + (o.id === pk.id ? ' checked' : '') + '><span><img loading="lazy" src="' + esc(c.thumb) + '" alt=""><b>' + esc(nfCrea(o)) + '</b><small>' + esc(c.brand) + (out ? ' · agotada' : '') + '</small></span></label>'; }).join('') + '</div>' +
+        '<div class="nfx__foot"><div>' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + '<b>' + money(pk.price) + '</b></div>' + nfBtn(pk, 'Lo quiero') + '</div></div>';
+    };
+    const stp = M.stockOf(p, S.sede);
+    return '<article class="nfx reveal" data-nfrow="' + esc(base) + '"><div class="nfx__p"><img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '"><div><small>' + esc(p.brand) + '</small><h3>' + esc(list[0].fam) + ' <span>' + esc(list[0].size || '') + '</span></h3><span class="nfx__d">' + esc(p.detail) + '</span>' +
+      '<div class="nfx__solo"><span>Solo <b>' + money(M.unitPrice(p)) + '</b></span><button class="btn btn--ghost btn--sm" data-add="' + esc(p.id) + '"' + (stp <= 0 ? ' disabled>Agotado' : '>Agregar solo') + '</button></div></div></div>' + box(1) + box(2) + '</article>';
+  }
+  function renderNavfit() {
+    const sec = $('#navfit'); if (!sec) return;
+    const cx = nfPacks('cx'), cg = nfPacks('cg');
+    sec.hidden = !cx.length && !cg.length;
+    $$('[href="#navfit"]').forEach((a) => { a.hidden = sec.hidden; });
+    if (sec.hidden) return;
+    if (!cx.length) S.nfTab = 'cg'; else if (!cg.length) S.nfTab = 'cx';
+    $$('[data-nftab]').forEach((b) => { b.setAttribute('aria-selected', b.dataset.nftab === S.nfTab); b.hidden = !(b.dataset.nftab === 'cx' ? cx : cg).length; });
+    const list = S.nfTab === 'cx' ? cx : cg, fams = nfFams(list);
+    if (!fams.includes(S.nfFam)) S.nfFam = fams[0];
+    const mine = list.filter((p) => p.fam === S.nfFam);
+    $('#nfFams').innerHTML = fams.map((f) => '<button class="chip" role="tab" data-nffam="' + esc(f) + '" aria-selected="' + (f === S.nfFam) + '">' + esc(f) + '</button>').join('');
+    const sheet = mine[0] && mine[0].sheet;
+    const gift = mine.length && mine.every((p) => p.gift === mine[0].gift) ? mine[0].gift : '';
+    $('#nfInfo').innerHTML = (gift ? '<span class="nf-gift">🎁 ' + (S.nfTab === 'cg' ? 'Todos traen de regalo: ' : 'Regalo: ') + '<b>' + esc(gift) + '</b></span>' : '') +
+      (sheet ? '<button class="btn btn--ghost btn--sm" data-nfsheet="' + esc(sheet) + '">Ver flyer</button>' : '');
+    const body = $('#nfBody');
+    if (S.nfTab === 'cx') {
+      const bases = mine.reduce((a, p) => (a.includes(p.items[0]) ? a : a.concat(p.items[0])), []);
+      body.className = 'nfx-list';
+      body.innerHTML = bases.map((b) => nfRow(b, mine.filter((p) => p.items[0] === b))).join('');
+    } else {
+      body.className = 'nfg-grid';
+      body.innerHTML = mine.map((pk) => { const a = M.product(pk.items[0]), c = M.product(pk.items[1]);
+        return '<article class="nfg reveal"><div class="nfg__im"><img loading="lazy" src="' + esc(a.thumb) + '" alt="' + esc(a.name) + '"><span aria-hidden="true">+</span><img loading="lazy" src="' + esc(c.thumb) + '" alt="' + esc(c.name) + '"></div>' +
+          '<h3>' + esc(String(pk.name).split(' + ').slice(1).join(' + ') || c.name) + '</h3><small>' + esc(pk.fam) + ' + ' + esc(c.detail) + '</small><div class="nfg__foot"><b>' + money(pk.price) + '</b>' + nfBtn(pk, 'Agregar') + '</div></article>'; }).join('');
+    }
     observeReveal();
   }
 
@@ -687,7 +743,7 @@
 
   function renderAll() {
     X.apply(db().settings.theme);
-    renderStatic(); renderChips(); renderGrid(); renderCombos(); renderPacks(); renderSedes(); renderCart(); drawWheel();
+    renderStatic(); renderChips(); renderGrid(); renderCombos(); renderNavfit(); renderPacks(); renderSedes(); renderCart(); drawWheel();
     renderCard(S.phone);
   }
 
@@ -711,6 +767,9 @@
       if (S.burnerAll) toast('Mostrando las promos con ' + M.product(S.burnerAll).name);
     }
     else if (t.id === 'combosMore') { S.comboAll = true; renderCombos(); }
+    else if (t.matches('[data-nftab]')) { S.nfTab = t.dataset.nftab; S.nfFam = ''; renderNavfit(); }
+    else if (t.matches('[data-nffam]')) { S.nfFam = t.dataset.nffam; renderNavfit(); }
+    else if (t.matches('[data-nfsheet]')) openModal('<div class="flyer"><img src="' + esc(t.dataset.nfsheet) + '" alt="Flyer de los combos"></div>', 'modal__box--flyer');
     else if (t.matches('[data-qty]')) setQty(Number(t.dataset.qty), Number(t.dataset.d));
     else if (t.id === 'cartBtn') openCart();
     else if (t.id === 'checkoutBtn') openCheckout();
@@ -727,6 +786,16 @@
   $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderGrid(); });
 
   document.addEventListener('change', (e) => {
+    if (e.target.dataset.nfopt) {
+      const t = e.target; S.nfOpt[t.dataset.nfopt] = t.value;
+      const row = t.closest('.nfx'), base = row && row.dataset.nfrow;
+      if (row) {
+        const tmp = document.createElement('div'); tmp.innerHTML = nfRow(base, nfPacks('cx').filter((p) => p.items[0] === base));
+        const nw = tmp.firstElementChild; nw.classList.add('in'); row.replaceWith(nw);
+        const fo = nw.querySelector('[data-nfopt][value="' + CSS.escape(t.value) + '"]'); if (fo) fo.focus();
+      }
+      return;
+    }
     const t = e.target, pid = t.dataset.cburner || t.dataset.cgift;
     if (!pid) return;
     S.combo[pid] = Object.assign({}, S.combo[pid], t.dataset.cburner ? { burner: t.value } : { gift: t.value });
