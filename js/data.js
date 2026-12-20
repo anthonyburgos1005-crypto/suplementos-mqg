@@ -222,22 +222,22 @@ window.MQG_DEFAULTS = (function () {
   const sedes = {
     moquegua: {
       name: 'Moquegua', title: 'Sede Moquegua',
-      address: 'Dirección por confirmar — edítala en el Panel',
+      address: 'Calle Libertad con Turque Podesta, metros más arriba de la UNAM, a espaldas de la Posta Central',
       hours: 'Lun a Sáb 10:00 a.m. – 8:00 p.m. · Domingo cerrado',
       whatsapp: '51916927604',
       instagram: 'https://www.instagram.com/suplementos_mqg__moquegua/',
-      maps: 'https://maps.google.com/?q=Moquegua+Peru',
+      maps: 'https://www.google.com/maps/search/?api=1&query=Calle+Libertad+Moquegua+Peru',
       cover: 'img/productos/p67.jpg',
       deliveryFee: 0,
       deliveryNote: 'Delivery GRATIS en Moquegua'
     },
     ilo: {
       name: 'Ilo', title: 'Sede Ilo',
-      address: 'Dirección por confirmar — edítala en el Panel',
+      address: 'Av. Miramar, dentro de las galerías del Malecón Costero, al lado de EsSalud y frente al Parque del Niño',
       hours: 'Lun a Sáb 10:00 a.m. – 7:00 p.m. · Domingo cerrado',
       whatsapp: '51938344258',
       instagram: 'https://www.instagram.com/suplementos_mqg_ilo/',
-      maps: 'https://maps.google.com/?q=Ilo+Peru',
+      maps: 'https://www.google.com/maps/search/?api=1&query=Parque+del+Ni%C3%B1o+Malec%C3%B3n+Costero+Ilo+Peru',
       cover: 'img/productos/p24.jpg',
       deliveryFee: 5,
       deliveryNote: 'Delivery en Ilo por S/ 5'
