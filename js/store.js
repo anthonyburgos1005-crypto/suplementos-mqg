@@ -87,7 +87,12 @@
   // Instagram de cada sede (si la sede no tiene, el general)
   const igOf = (k) => (db.sedes[k] && db.sedes[k].instagram) || ((D.sedes[k] || {}).instagram) || db.settings.instagram;
   const stockOf = (p, sede) => (p.stock && p.stock[sede]) || 0;
-  const packStock = (pk, sede) => Math.min(...pk.items.map((id) => (product(id) ? stockOf(product(id), sede) : 0)));
+  // stock libre (Configuración → Control de stock): todo sale disponible y los pedidos no descuentan.
+  // En línea solo vale si ya se ejecutó el archivo 11 (si no, la base de datos rechazaría el pedido).
+  const has11 = () => !ONLINE || !!db.settings.v11;
+  const stockFree = () => !!db.settings.noStock && has11();
+  const availOf = (p, sede) => (stockFree() ? 99 : stockOf(p, sede));
+  const packStock = (pk, sede) => Math.min(...pk.items.map((id) => (product(id) ? availOf(product(id), sede) : 0)));
   const normDni = (s) => String(s || '').replace(/\D/g, '');
   const validDni = (s) => /^\d{8}$/.test(normDni(s));
   // en línea: ¿ya se ejecutó 05_promos_dni.sql? (promos de verano, DNI y ruleta nueva)
@@ -115,7 +120,7 @@
   }
   // productos que lleva una línea del carrito y cuántas se pueden pedir en la sede
   const itemIds = (c) => (c.kind === 'pack' ? (pack(c.id) ? pack(c.id).items : []) : c.kind === 'combo' ? [c.id, c.burner] : [c.id]);
-  function lineStock(c, sede) { const ids = itemIds(c); return ids.length ? Math.min(...ids.map((id) => (product(id) ? stockOf(product(id), sede) : 0))) : 0; }
+  function lineStock(c, sede) { const ids = itemIds(c); return ids.length ? Math.min(...ids.map((id) => (product(id) ? availOf(product(id), sede) : 0))) : 0; }
 
   // ---------- clientes y fidelización ----------
   const remoteCustomer = () => ONLINE && !admin;
@@ -228,7 +233,7 @@
       } else {
         const p = product(c.id); if (!p) return;
         const u = unitPrice(p);
-        lines.push({ ...c, name: p.name, detail: p.detail, unit: u, regular: p.price, img: p.thumb, stock: stockOf(p, sede) });
+        lines.push({ ...c, name: p.name, detail: p.detail, unit: u, regular: p.price, img: p.thumb, stock: availOf(p, sede) });
         regular += p.price * c.qty; subtotal += u * c.qty; prodSub += u * c.qty;
         if (p.gift) gifts.push({ label: p.gift + (c.qty > 1 ? ' ×' + c.qty : ''), from: p.name });
       }
@@ -304,7 +309,8 @@
       putProfile(Object.assign({}, old, nw));
     }
     if (dniIn && !dniOld) putProfile(Object.assign({}, profile(info.phone), { phone: order.customer.phone, dni: dniIn }));
-    cart.forEach((c) => {
+    if (stockFree()) order.stockFree = true;
+    else cart.forEach((c) => {
       itemIds(c).forEach((pid) => { const p = product(pid); if (p) p.stock[info.sede] = Math.max(0, stockOf(p, info.sede) - c.qty); });
     });
     if (q.reward) { const r = db.rewards.find((x) => x.id === q.reward.id); r.status = 'canjeado'; r.redeemedOrder = id; r.redeemedAt = order.date; }
@@ -329,7 +335,7 @@
     const was = o.status;
     o.status = status;
     if (status === 'cancelado' && was !== 'cancelado') {
-      o.items.forEach((it) => {
+      if (!o.stockFree) o.items.forEach((it) => {
         const ids = it.items || (it.kind === 'pack' ? (pack(it.id) ? pack(it.id).items : []) : [it.id]);
         ids.forEach((pid) => { const p = product(pid); if (p) p.stock[o.sede] = stockOf(p, o.sede) + it.qty; });
       });
@@ -713,8 +719,8 @@
     save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, comboPrice, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; },
-    product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, comboPrice, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
+    product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, availOf, stockFree, has11, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,
     spinCheck, spin, raffleJoin,

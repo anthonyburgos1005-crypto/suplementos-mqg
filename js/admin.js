@@ -127,11 +127,14 @@
     const today = new Date().toDateString();
     const todayOrders = valid.filter((o) => new Date(o.date).toDateString() === today);
     const sales = valid.reduce((s, o) => s + o.total, 0);
-    const low = d.products.filter((p) => p.active && SEDES.some((k) => M.stockOf(p, k) <= 2));
+    const free = M.stockFree();
+    const low = free ? [] : d.products.filter((p) => p.active && SEDES.some((k) => M.stockOf(p, k) <= 2));
     const raffleN = d.raffle.filter((r) => r.month === d.settings.raffleMonth).length;
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs11 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 11_stock_libre.sql (SQL Editor → Run) para vender sin control de stock hasta que cargues el stock real. Luego recarga esta página.</div>' : '') +
+      (free ? '<div class="note"><b>Stock libre activado.</b> Todos los productos salen disponibles y los pedidos no descuentan stock. Cuando cargues el stock real, cámbialo en <b>Configuración → Control de stock</b>.</div>' : '') +
       (M.needs06 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 06_redondeo.sql (SQL Editor → Run) para que las promos de verano terminen en 9.90 (ej. S/ 409.90). Luego recarga esta página.</div>' : '') +
       (M.needs05 && !M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 05_promos_dni.sql (SQL Editor → Run) para activar las promos de proteína + quemador, el DNI y la ruleta de la tienda. Luego recarga esta página.</div>' : '') +
       (M.needs04 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 04_fidelidad.sql (SQL Editor → Run) para activar la ficha de clientes, la compra mínima para sellos y la ruleta al entregar.</div>' : '') +
@@ -142,10 +145,10 @@
       kpi('Clientes', M.customers().length, 'con al menos 1 pedido') +
       kpi('Sorteo del mes', raffleN, 'participantes') +
       kpi('Premios ruleta', pend, 'pendientes de canje') +
-      kpi('Productos activos', d.products.filter((p) => p.active).length, low.length + ' con stock bajo') +
+      kpi('Productos activos', d.products.filter((p) => p.active).length, free ? 'stock libre' : low.length + ' con stock bajo') +
       '</div>' +
       '<div class="grid2"><div class="panel"><h3>Stock bajo (≤ 2)</h3>' +
-      (low.length ? '<div class="tbl-wrap"><table><thead><tr><th>Producto</th>' + SEDES.map((k) => '<th>' + esc(sedeName(k)) + '</th>').join('') + '</tr></thead><tbody>' +
+      (free ? '<p class="fine">Sin control de stock por ahora: la tienda vende todo como disponible.</p>' : low.length ? '<div class="tbl-wrap"><table><thead><tr><th>Producto</th>' + SEDES.map((k) => '<th>' + esc(sedeName(k)) + '</th>').join('') + '</tr></thead><tbody>' +
         low.slice(0, 12).map((p) => '<tr><td class="pname"><b>' + esc(p.name) + '</b><small>' + esc(p.detail) + '</small></td>' + SEDES.map((k) => { const n = M.stockOf(p, k); return '<td class="n"><span class="pill ' + (n === 0 ? 'pill--bad' : n <= 2 ? 'pill--warn' : 'pill--ok') + '">' + n + '</span></td>'; }).join('') + '</tr>').join('') +
         '</tbody></table></div>' + (low.length > 12 ? '<p class="fine">y ' + (low.length - 12) + ' más en Productos y stock.</p>' : '') : '<p class="fine">Todo con stock.</p>') +
       '</div><div class="panel"><h3>Últimos pedidos</h3>' + ordersTable(d.orders.slice(0, 6), true) + '</div></div>';
@@ -162,7 +165,8 @@
     if (pf.only === 'off') list = list.filter((p) => !p.active);
     const own = M.isOwner();
     const cell = (html, txt) => own ? html : '<span class="ro">' + txt + '</span>';
-    main().innerHTML = '<div class="ph"><div><h2>' + (own ? 'Productos y stock' : 'Stock') + '</h2><p>' + (own ? db().products.length + ' productos. Los cambios se guardan al salir de cada casilla.' : 'Actualiza el stock de tu sede: el cambio se guarda al salir de la casilla. Los precios solo los cambia el dueño.') + '</p></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>' + (own ? 'Productos y stock' : 'Stock') + '</h2><p>' + (own ? db().products.length + ' productos. Los cambios se guardan al salir de cada casilla.' : 'Actualiza el stock de tu sede: el cambio se guarda al salir de la casilla. Los precios solo los cambia el dueño.') + '</p>' +
+      (M.stockFree() ? '<p class="fine"><b>Stock libre activado:</b> la tienda vende sin mirar estos números. Puedes ir cargando el stock real; empezará a contar cuando el dueño active el control de stock en Configuración.</p>' : '') + '</div>' +
       '<div class="bar"><input id="pq" type="search" placeholder="Buscar…" value="' + esc(pf.q) + '">' +
       '<select id="pcat"><option value="">Todas las categorías</option>' + M.CATS.map((c) => '<option value="' + c.id + '"' + (pf.cat === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>' +
       '<select id="ponly"><option value="">Todos</option><option value="low"' + (pf.only === 'low' ? ' selected' : '') + '>Stock bajo</option><option value="promo"' + (pf.only === 'promo' ? ' selected' : '') + '>Con promo o regalo</option><option value="off"' + (pf.only === 'off' ? ' selected' : '') + '>Ocultos</option></select>' +
@@ -763,6 +767,13 @@ f.addEventListener('submit', async (ev) => {
       '<label>Instagram general (si una sede no tiene el suyo)<input name="instagram" value="' + esc(st.instagram) + '"></label>' +
       (M.online ? '' : '<label>PIN del panel<input name="adminPin" value="' + esc(st.adminPin) + '" minlength="4" required></label>') +
       '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form></div>' +
+      '<div class="panel"><h3>Control de stock</h3>' + (M.has11()
+        ? '<form class="form" id="stk"><label>¿La tienda mira el stock?<select name="mode">' +
+          '<option value="free"' + (st.noStock ? ' selected' : '') + '>Sin control: todo sale disponible y los pedidos no descuentan (stock libre)</option>' +
+          '<option value="on"' + (st.noStock ? '' : ' selected') + '>Con control: descuenta en cada pedido y marca “Agotado” lo que llegue a 0</option></select></label>' +
+          '<p class="fine">Antes de activar el control, carga el stock real de cada sede en <b>Productos y stock</b>: lo que esté en 0 saldrá agotado. Los pedidos hechos con stock libre no descuentan ni devuelven stock al cancelarlos.</p>' +
+          '<div><button class="btn btn--gold btn--sm">Guardar</button></div></form>'
+        : '<p class="fine">Para vender sin control de stock, ejecuta el archivo <b>11_stock_libre.sql</b> en Supabase (SQL Editor → Run) y recarga esta página.</p>') + '</div>' +
       (M.online
         ? '<div class="panel"><h3>Respaldo</h3><p class="fine">Los datos están en línea (Supabase) y se comparten entre ambas sedes. Igual puedes descargar una copia cuando quieras.</p>' +
           '<div class="bar"><button class="tbtn tbtn--gold" data-backup>Descargar respaldo (.json)</button></div></div>'
@@ -775,6 +786,11 @@ f.addEventListener('submit', async (ev) => {
       st.theme = f.theme.value;
       st.instagram = f.instagram.value.trim(); if (f.adminPin) st.adminPin = f.adminPin.value.trim() || st.adminPin;
       M.save(); toast('Configuración guardada ✓');
+    });
+    if ($('#stk')) $('#stk').addEventListener('submit', (e) => {
+      e.preventDefault(); const free = e.target.mode.value === 'free';
+      if (!free && st.noStock && !confirm('Desde ahora la tienda descontará stock y marcará “Agotado” lo que esté en 0. ¿Ya cargaste el stock real de las dos sedes?')) return;
+      st.noStock = free; M.save(); toast(free ? 'Stock libre activado ✓' : 'Control de stock activado ✓');
     });
     if ($('#restore')) $('#restore').addEventListener('change', (e) => {
       const file = e.target.files[0]; if (!file) return;

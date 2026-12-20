@@ -36,10 +36,10 @@
   const activeProducts = () => db().products.filter((p) => p.active);
 
   function stockLabel(p) {
-    const n = M.stockOf(p, S.sede);
+    const n = M.availOf(p, S.sede);
     const other = S.sede === 'moquegua' ? 'ilo' : 'moquegua';
     if (n <= 0) {
-      const o = M.stockOf(p, other);
+      const o = M.availOf(p, other);
       return '<span class="stock stock--out">Agotado en ' + esc(sedeName(S.sede)) + (o > 0 ? ' · hay en ' + esc(sedeName(other)) : '') + '</span>';
     }
     if (n <= 3) return '<span class="stock stock--low">Últimas ' + n + ' en ' + esc(sedeName(S.sede)) + '</span>';
@@ -102,7 +102,7 @@
       list = list.filter((p) => (p.name + ' ' + p.brand + ' ' + p.detail + ' ' + catName(p.cat)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
     }
     const u = M.unitPrice;
-    const inStock = (p) => (M.stockOf(p, S.sede) > 0 ? 0 : 1);
+    const inStock = (p) => (M.availOf(p, S.sede) > 0 ? 0 : 1);
     if (S.sort === 'asc') list.sort((a, b) => u(a) - u(b));
     else if (S.sort === 'desc') list.sort((a, b) => u(b) - u(a));
     else if (S.sort === 'az') list.sort((a, b) => a.name.localeCompare(b.name));
@@ -113,7 +113,7 @@
 
   function cardHTML(p) {
     const promo = p.promo && p.promo < p.price;
-    const out = M.stockOf(p, S.sede) <= 0;
+    const out = M.availOf(p, S.sede) <= 0;
     const flags = [];
     if (promo) flags.push('<span class="flag flag--promo">−' + Math.round((1 - p.promo / p.price) * 100) + '%</span>');
     if (p.gift) flags.push('<span class="flag flag--gift">+ Regalo</span>');
@@ -135,7 +135,7 @@
   function renderGrid() {
     const list = filtered();
     const cat = M.CATS.find((c) => c.id === S.cat);
-    $('#resultMeta').textContent = list.length + ' producto' + (list.length === 1 ? '' : 's') + (cat ? ' en ' + cat.name : '') + ' · precios y stock de ' + sedeName(S.sede);
+    $('#resultMeta').textContent = list.length + ' producto' + (list.length === 1 ? '' : 's') + (cat ? ' en ' + cat.name : '') + ' · ' + (M.stockFree() ? 'precios' : 'precios y stock') + ' de ' + sedeName(S.sede);
     $('#grid').innerHTML = list.length ? list.map(cardHTML).join('') : '<div class="empty" style="grid-column:1/-1">No encontramos productos con “' + esc(S.q) + '”. Prueba con otra palabra o escríbenos por WhatsApp.</div>';
     observeReveal();
   }
@@ -215,7 +215,7 @@
           return '<label class="' + (out ? 'is-out' : '') + '"><input type="radio" name="nf-' + esc(key) + '" value="' + esc(o.id) + '" data-nfopt="' + esc(key) + '"' + (o.id === pk.id ? ' checked' : '') + '><span><img loading="lazy" src="' + esc(c.thumb) + '" alt=""><b>' + esc(nfCrea(o)) + '</b><small>' + esc(c.brand) + (out ? ' · agotada' : '') + '</small></span></label>'; }).join('') + '</div>' +
         '<div class="nfx__foot"><div>' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + '<b>' + money(pk.price) + '</b></div>' + nfBtn(pk, 'Lo quiero') + '</div></div>';
     };
-    const stp = M.stockOf(p, S.sede);
+    const stp = M.availOf(p, S.sede);
     return '<article class="nfx reveal" data-nfrow="' + esc(base) + '"><div class="nfx__p"><img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '"><div><small>' + esc(p.brand) + '</small><h3>' + esc(list[0].fam) + ' <span>' + esc(list[0].size || '') + '</span></h3><span class="nfx__d">' + esc(p.detail) + '</span>' +
       '<div class="nfx__solo"><span>Solo <b>' + money(M.unitPrice(p)) + '</b></span><button class="btn btn--ghost btn--sm" data-add="' + esc(p.id) + '"' + (stp <= 0 ? ' disabled>Agotado' : '>Agregar solo') + '</button></div></div></div>' + box(1) + box(2) + '</article>';
   }
@@ -344,7 +344,7 @@
     const p = M.product(id); if (!p) return;
     const promo = p.promo && p.promo < p.price;
     const cat = M.CATS.find((c) => c.id === p.cat);
-    const out = M.stockOf(p, S.sede) <= 0;
+    const out = M.availOf(p, S.sede) <= 0;
     openModal('<div class="pd"><div class="pd__img"><img src="' + esc(p.img) + '" alt="' + esc(p.name) + '"></div>' +
       '<div class="pd__info">' +
       '<span class="pcard__brand">' + esc((p.brand ? p.brand + ' · ' : '') + (cat ? cat.name : '')) + '</span>' +
@@ -355,7 +355,7 @@
       (db().settings.firstPct > 0 ? '<div class="row row--first"><span>Tu 1ra compra por la web</span><b>' + money(M.firstPrice(p)) + '</b></div>' : '') +
       '</div>' +
       (p.gift ? '<span class="pack__gift">🎁 Incluye regalo: ' + esc(p.gift) + '</span>' : '') +
-      '<div class="pd__sedes">' + ['moquegua', 'ilo'].map((k) => { const n = M.stockOf(p, k); return '<div class="pd__sede"><b>' + esc(sedeName(k)) + '</b>' + (n > 0 ? (n <= 3 ? 'Últimas ' + n : 'Disponible') : '<span style="color:var(--hot)">Agotado</span>') + '</div>'; }).join('') + '</div>' +
+      '<div class="pd__sedes">' + ['moquegua', 'ilo'].map((k) => { const n = M.availOf(p, k); return '<div class="pd__sede"><b>' + esc(sedeName(k)) + '</b>' + (n > 0 ? (n <= 3 ? 'Últimas ' + n : 'Disponible') : '<span style="color:var(--hot)">Agotado</span>') + '</div>'; }).join('') + '</div>' +
       '<button class="btn btn--gold btn--block" data-add="' + esc(p.id) + '" data-closeafter' + (out ? ' disabled' : '') + '>' + (out ? 'Agotado en ' + esc(sedeName(S.sede)) : 'Agregar al carrito · ' + money(M.unitPrice(p))) + '</button>' +
       '<a class="btn btn--ghost btn--block" target="_blank" rel="noopener" href="' + esc(waLink(db().sedes[S.sede].whatsapp, 'Hola, quiero info de ' + p.name + ' (' + p.detail + ')')) + '">Consultar por WhatsApp</a>' +
       '</div></div>');
@@ -400,7 +400,7 @@
     const want = [];
     cats.forEach((c) => (COMPLEMENT[c] || []).forEach((x) => { if (!want.includes(x)) want.push(x); }));
     if (!want.length) want.push('whey', 'creatinas', 'snacks');
-    const pool = activeProducts().filter((p) => !inCart.has(p.id) && M.stockOf(p, S.sede) > 0);
+    const pool = activeProducts().filter((p) => !inCart.has(p.id) && M.availOf(p, S.sede) > 0);
     const out = [];
     want.forEach((cat) => {
       if (out.length >= 3) return;
