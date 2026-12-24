@@ -42,7 +42,7 @@
   const prots = () => (cb && cb.active !== false ? (cb.proteins || []).map(M.product).filter((p) => p && p.active) : []);
   const burners = () => (cb ? (cb.burners || []).map((b) => Object.assign({}, b, { p: M.product(b.id) })).filter((b) => b.p && b.p.active) : []);
   const packs = () => M.db.packs.filter((pk) => pk.active && !pk.group);
-  // flyers de los combos de Navidad Fitness (packs con group), sin repetir y en orden
+  // flyers de los combos de Verano Fitness (packs con group), sin repetir y en orden
   const sheets = () => M.db.packs.filter((pk) => pk.active && pk.group && pk.sheet).map((pk) => pk.sheet).filter((s, i, a) => a.indexOf(s) === i).sort();
 
   // ---------- portada ----------
@@ -91,8 +91,8 @@
     }
     const SH = sheets();
     if (SH.length) {
-      html += SH.map((s, i) => '<section class="pg pg--nf">' + (i ? '<div class="fl-hd"><b>Navidad Fitness · combos + creatina</b><span>' + (i + 1) + ' / ' + SH.length + '</span></div>'
-        : band('Navidad Fitness', 'Combos <span>+ creatina</span>', 'Combo 1 y Combo 2 de cada proteína, y combos con 3 regalos. Pídelos por la web o por WhatsApp.')) +
+      html += SH.map((s, i) => '<section class="pg pg--nf">' + (i ? '<div class="fl-hd"><b>Verano Fitness · combos + creatina</b><span>' + (i + 1) + ' / ' + SH.length + '</span></div>'
+        : band('Verano Fitness', 'Combos <span>+ creatina</span>', 'Combo 1 y Combo 2 de cada proteína, y combos con 3 regalos. Pídelos por la web o por WhatsApp.')) +
         '<img class="nf-sheet" src="' + esc(s) + '" alt=""></section>').join('');
     }
     const K2 = K.filter((pk) => !pk.image);

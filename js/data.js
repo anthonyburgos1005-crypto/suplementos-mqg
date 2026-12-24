@@ -30,7 +30,7 @@ window.MQG_DEFAULTS = (function () {
     ['p73', 'ISO Pro Whey', 'ADN', 'aisladas', 'Vainilla', 134],
     ['p84', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '5 kg · 167 serv. · Vainilla', 414],
     ['p85', 'Levro ISO Whey', 'Kevin Levrone', 'aisladas', '2 kg', 329],
-    ['p98', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '3 kg · 100 serv. · Vainilla', 274],
+    ['p98', 'ISO Whey 90', 'Universe Nutrition', 'aisladas', '3 kg · 100 serv. · Vainilla', 269],
     // Proteínas Whey
     ['p02', 'Nitro Whey', 'Universe Nutrition', 'whey', '3 kg · 100 serv. · Vainilla', 184],
     ['p31', 'Whey Pro', 'Universe Nutrition', 'whey', '3 kg · 37 serv.', 129],
@@ -180,7 +180,7 @@ window.MQG_DEFAULTS = (function () {
     { id: 'pk-d21', name: 'Pack Proteína y Fuerza', tagline: 'Whey + creatina + Omega-3', items: ['p04','p67','p99'], regular: 566, price: 529, gift: G, image: 'img/promos/d21.jpg', active: true }
   ];
 
-  // Navidad Fitness · diciembre 2026: combos con creatina (flyers en img/promos/navidad).
+  // Verano Fitness · 2027: combos con creatina (flyers en img/promos/navidad).
   // group 'cx': Combo 1 y Combo 2 de cada proteína, con 2 creatinas a escoger (un pack por creatina).
   // group 'cg': combos de proteína + creatina con 3 regalos. sheet: el flyer donde sale.
   const NF = 'img/promos/navidad/';

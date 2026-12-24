@@ -133,6 +133,7 @@
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs12 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 12_descuentos_clientes.sql (SQL Editor → Run) para activar el descuento por juntar productos y el botón de reiniciar clientes. Luego recarga esta página.</div>' : '') +
       (M.needs11 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 11_stock_libre.sql (SQL Editor → Run) para vender sin control de stock hasta que cargues el stock real. Luego recarga esta página.</div>' : '') +
       (free ? '<div class="note"><b>Stock libre activado.</b> Todos los productos salen disponibles y los pedidos no descuentan stock. Cuando cargues el stock real, cámbialo en <b>Configuración → Control de stock</b>.</div>' : '') +
       (M.needs06 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 06_redondeo.sql (SQL Editor → Run) para que las promos de verano terminen en 9.90 (ej. S/ 409.90). Luego recarga esta página.</div>' : '') +
@@ -262,37 +263,60 @@
     });
   }
 
-  // ================= PACKS Y REGALOS =================
-  // combos de Navidad Fitness (packs con group): se editan igual que un pack, pero van en su propia tabla
-  const packRow = (pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname"><b>' + esc(pk.name) + '</b><small>' + esc(pk.gift ? '🎁 ' + pk.gift : '') + '</small></td>' +
-    '<td class="n">' + money(M.packShown(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td>' +
-    '<td><button class="toggle" data-packtg aria-pressed="' + !!pk.active + '" aria-label="Visible"></button></td><td><button class="tbtn" data-editpack>Editar</button></td></tr>';
-  function navfitPanel() {
-    const g = db().packs.filter((pk) => pk.group);
-    if (!g.length) return '';
-    const sec = (t, list) => list.length ? '<details class="panel nf-adm"><summary><b>' + esc(t) + '</b> · ' + list.length + ' combos (' + list.filter((p) => p.active).length + ' visibles)</summary>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>Combo</th><th class="n">Precio normal</th><th class="n">Precio combo</th><th>Visible</th><th></th></tr></thead><tbody>' + list.map(packRow).join('') + '</tbody></table></div></details>' : '';
-    return '<h3 class="sub">Combos Navidad Fitness</h3><p class="muted" style="margin:-4px 0 10px">Salen en la tienda en la sección “Combos + creatina”. Toca un grupo para verlos. Cada creatina a escoger es un combo aparte: si apagas uno, esa opción deja de salir.</p>' +
-      sec('Combo 1 y Combo 2', g.filter((p) => p.group === 'cx')) + sec('Combos con 3 regalos', g.filter((p) => p.group === 'cg'));
+  // ================= PROMOS Y FLYERS =================
+  // Packs: tarjetas con su flyer. Combos con creatina (packs con group): un flyer para todo el grupo y su lista debajo.
+  const pv = { q: '', open: {} };
+  const packCard = (pk) => '<article class="pmo' + (pk.active ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '">' +
+    '<div class="pmo__im">' + (pk.image ? '<img loading="lazy" src="' + esc(pk.image) + '" alt="">' : pk.items.slice(0, 3).map((id) => { const p = M.product(id); return p ? '<img loading="lazy" class="mini" src="' + esc(p.thumb) + '" alt="">' : ''; }).join('')) + (pk.active ? '' : '<span class="pill pill--bad">Oculta</span>') + '</div>' +
+    '<div class="pmo__tx"><b>' + esc(pk.name) + '</b><small>' + pk.items.map((id) => { const p = M.product(id); return p ? esc(p.name) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>'; }).join(' + ') + '</small></div>' +
+    '<label class="pmo__pr">Precio S/<input type="number" min="1" step="0.5" value="' + pk.price + '" data-pkprice aria-label="Precio de ' + esc(pk.name) + '"></label>' +
+    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-pkflyer hidden></label><button class="tbtn" data-editpack>Editar</button><button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn tbtn--danger" data-delpack>Eliminar</button></div></article>';
+  const packRow = (pk) => '<li class="pmr' + (pk.active ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '"><span><b>' + esc(pk.name.replace(/^Combo (?=[^12])/, '')) + '</b>' + (pk.active ? '' : ' <em class="pill pill--bad">Oculta</em>') + '</span>' +
+    '<label class="pmo__pr">S/<input type="number" min="1" step="0.5" value="' + pk.price + '" data-pkprice aria-label="Precio de ' + esc(pk.name) + '"></label>' +
+    '<button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn" data-editpack>Editar</button><button class="tbtn tbtn--danger" data-delpack aria-label="Eliminar">✕</button></li>';
+  const sheetsOf = () => { const out = []; db().packs.filter((pk) => pk.group).forEach((pk) => { const k = pk.sheet || pk.group + pk.fam; let s = out.find((x) => x.k === k); if (!s) out.push(s = { k, img: pk.sheet || '', fam: pk.fam, group: pk.group, list: [] }); s.list.push(pk); }); return out; };
+  const sheetCard = (s) => '<article class="pmo pmo--sheet" data-sheet="' + esc(s.k) + '"><div class="pmo__im">' + (s.img ? '<img loading="lazy" src="' + esc(s.img) + '" alt="">' : '') + '</div>' +
+    '<div class="pmo__tx"><b>' + esc(s.fam) + '</b><small>' + (s.group === 'cx' ? 'Combo 1 y Combo 2' : 'Combos con 3 regalos') + ' · ' + plural(s.list.filter((p) => p.active).length, 'combo') + ' en la tienda</small></div>' +
+    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-shflyer hidden></label></div>' +
+    '<details data-open="' + esc(s.k) + '"' + (pv.open[s.k] ? ' open' : '') + '><summary>Precios y combos (' + s.list.length + ')</summary><ul class="pmrs">' + s.list.map(packRow).join('') + '</ul></details></article>';
+  // promos que venían con la tienda y alguien eliminó: se pueden recuperar
+  const lostPacks = () => ((window.MQG_DEFAULTS || {}).packs || []).filter((d) => !db().packs.some((p) => p.id === d.id) && d.items.every((id) => M.product(id)));
+  function smartPanel() {
+    const c = Object.assign({}, M.SMART, db().settings.smart);
+    return '<details class="panel fold" data-open="smart"' + (pv.open.smart ? ' open' : '') + '><summary><b>Descuento por juntar productos</b><small>' + (!M.has12() ? 'Falta ejecutar el archivo 12 en Supabase' : c.on === false ? 'Apagado' : '−' + money(c.off) + ' desde ' + money(c.min)) + '</small></summary>' +
+      (M.has12() ? '' : '<div class="note note--warn">Para activarlo ejecuta 12_descuentos_clientes.sql en Supabase (SQL Editor → Run) y recarga esta página.</div>') +
+      '<form class="form" id="smf"><label class="check"><input type="checkbox" name="on"' + (c.on === false ? '' : ' checked') + '> <span>Activado</span></label>' +
+      '<p class="fine">Si el cliente agrega sueltos los productos de una promo, paga el precio de esa promo. Si no forman ninguna, gana este descuento. Se aplica solo uno: el que más le conviene. No cuenta para packs ni combos, que ya tienen su descuento.</p>' +
+      '<div class="grid3"><label>Desde (S/)<input name="min" type="number" min="1" step="1" value="' + c.min + '" required></label><label>Descuento (S/)<input name="off" type="number" min="0" step="1" value="' + c.off + '" required></label><label>Mínimo de productos<input name="units" type="number" min="1" max="10" value="' + c.units + '" required></label></div>' +
+      '<p class="fine">Compras más chicas que se parecen a una promo (por ejemplo proteína + creatina de otra marca):</p>' +
+      '<div class="grid3"><label>Desde (S/)<input name="simMin" type="number" min="1" step="1" value="' + c.simMin + '" required></label><label>Descuento (S/)<input name="simOff" type="number" min="0" step="1" value="' + c.simOff + '" required></label></div>' +
+      '<div><button class="btn btn--gold btn--sm"' + (M.has12() ? '' : ' disabled') + '>Guardar descuento</button></div></form></details>';
   }
   views.packs = function () {
-    const st = db().settings;
-    const packsMain = db().packs.filter((pk) => !pk.group);
-    main().innerHTML = '<div class="ph"><div><h2>Packs y regalos</h2><p>Promociones en combo y reglas de regalos.</p></div><div class="bar"><button class="tbtn tbtn--gold" data-newpack>+ Nuevo pack</button></div></div>' +
-      '<div class="panel"><h3>Reglas de precio y regalo</h3><form class="form" id="giftForm"><div class="grid3">' +
+    const st = db().settings, plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const hit = (pk) => !pv.q || plain(pk.name + ' ' + (pk.tagline || '') + ' ' + pk.items.map((id) => (M.product(id) || {}).name || '').join(' ')).includes(plain(pv.q));
+    const packsMain = db().packs.filter((pk) => !pk.group && hit(pk)), sheets = sheetsOf().filter((s) => s.list.some(hit)), lost = lostPacks();
+    main().innerHTML = '<div class="ph"><div><h2>Promos y flyers</h2><p>Toca “Cambiar flyer” y elige la foto: sale en la tienda al momento.</p></div><div class="bar"><input id="pvq" type="search" placeholder="Buscar promo" value="' + esc(pv.q) + '"><button class="btn btn--gold btn--sm" data-newpack>+ Agregar promo</button></div></div>' +
+      '<h3 class="sub">Packs <small class="muted">' + packsMain.length + '</small></h3>' +
+      (packsMain.length ? '<div class="pmos">' + packsMain.map(packCard).join('') + '</div>' : '<p class="fine">' + (pv.q ? 'Ningún pack con “' + esc(pv.q) + '”.' : 'Aún no hay packs. Toca “+ Agregar promo”.') + '</p>') +
+      (sheets.length ? '<h3 class="sub">Combos con creatina <small class="muted">Verano Fitness</small></h3><p class="muted" style="margin:-4px 0 12px">Cada flyer muestra varios combos. Si cambias un precio, cambia también el flyer.</p><div class="pmos">' + sheets.map(sheetCard).join('') + '</div>' : '') +
+      '<h3 class="sub">Reglas y más promos</h3>' + smartPanel() + comboPanel() +
+      '<details class="panel fold" data-open="gift"' + (pv.open.gift ? ' open' : '') + '><summary><b>Regalo por monto y 1ra compra</b><small>' + (st.giftThreshold > 0 ? 'Regalo desde ' + money(st.giftThreshold) + ' · ' : '') + '1ra compra −' + st.firstPct + '%</small></summary><form class="form" id="giftForm"><div class="grid3">' +
       '<label>Descuento 1ra compra web (%)<input name="firstPct" type="number" min="0" max="50" value="' + st.firstPct + '"></label>' +
       '<label>Regalo por compras desde (S/)<input name="giftThreshold" type="number" min="0" value="' + st.giftThreshold + '"></label>' +
       '<label>Regalo por monto<input name="thresholdGift" value="' + esc(st.thresholdGift) + '"></label></div>' +
       '<label>Nota debajo de los packs (ej. agrega S/ 10 y llévate una barra)<input name="packAddon" value="' + esc(st.packAddon || '') + '"></label>' +
-      '<div><button class="btn btn--gold btn--sm">Guardar reglas</button></div></form></div>' +
-      comboPanel() + '<h3 class="sub">Packs</h3>' +
-      '<div class="tbl-wrap"><table><thead><tr><th>Pack</th><th>Productos</th><th class="n">Precio normal</th><th class="n">Precio pack</th><th>Regalo</th><th>Visible</th><th></th></tr></thead><tbody>' +
-      (packsMain.length ? packsMain.map((pk) => '<tr data-pack="' + esc(pk.id) + '"><td class="pname">' + (pk.image ? '<img src="' + esc(pk.image) + '" alt="" style="width:54px;height:68px;object-fit:cover;object-position:top;border-radius:8px;float:left;margin-right:10px">' : '') + '<b>' + esc(pk.name) + (pk.featured ? ' <span class="pill pill--warn">Destacada</span>' : '') + '</b><small>' + esc(pk.tagline || '') + '</small></td>' +
-        '<td><ul class="items-list">' + pk.items.map((id) => { const p = M.product(id); return '<li>' + (p ? esc(p.name + ' · ' + p.detail) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>') + '</li>'; }).join('') + '</ul></td>' +
-        '<td class="n">' + money(M.packShown(pk)) + '</td><td class="n"><b style="color:var(--gold)">' + money(pk.price) + '</b></td><td>' + esc(pk.gift || '—') + '</td>' +
-        '<td><button class="toggle" data-packtg aria-pressed="' + !!pk.active + '" aria-label="Visible"></button></td>' +
-        '<td><button class="tbtn" data-editpack>Editar</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no hay packs.</td></tr>') +
-      '</tbody></table></div>' + navfitPanel();
+      '<div><button class="btn btn--gold btn--sm">Guardar reglas</button></div></form></details>' +
+      (lost.length ? '<details class="panel fold" data-open="lost"' + (pv.open.lost ? ' open' : '') + '><summary><b>Promos eliminadas</b><small>' + lost.length + ' se pueden recuperar</small></summary><ul class="pmrs">' + lost.map((d) => '<li class="pmr"><span><b>' + esc(d.name) + '</b></span><span>' + money(d.price) + '</span><button class="tbtn tbtn--gold" data-backpack="' + esc(d.id) + '">Recuperar</button></li>').join('') + '</ul></details>' : '') +
+      '<div class="bar"><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="catalogo.html?tipo=todo">Catálogo con fotos</a></div>';
+    $('#pvq').addEventListener('input', (e) => { pv.q = e.target.value; const pos = e.target.selectionStart; views.packs(); const i = $('#pvq'); i.focus(); i.setSelectionRange(pos, pos); });
+    $$('[data-open]', main()).forEach((d) => d.addEventListener('toggle', () => { pv.open[d.dataset.open] = d.open; }));
+    $('#smf').addEventListener('submit', (e) => {
+      e.preventDefault(); const f = e.target, n = (k) => Math.max(0, Number(f[k].value) || 0);
+      if (n('off') >= n('min') || n('simOff') >= n('simMin')) { toast('El descuento debe ser menor que el monto “Desde”'); return; }
+      st.smart = { on: f.on.checked, min: n('min'), off: n('off'), units: Math.max(1, Math.round(n('units'))), simMin: n('simMin'), simOff: n('simOff') };
+      M.save(); views.packs(); toast('Descuento guardado ✓');
+    });
     $('#giftForm').addEventListener('submit', (e) => {
       e.preventDefault(); const f = e.target;
       st.firstPct = Math.max(0, Number(f.firstPct.value) || 0); st.giftThreshold = Math.max(0, Number(f.giftThreshold.value) || 0); st.thresholdGift = f.thresholdGift.value.trim(); st.packAddon = f.packAddon.value.trim();
@@ -317,7 +341,7 @@
     const burners = db().products.filter((p) => p.cat === 'quemadores' || bOf(p.id));
     const ex = burners.find((p) => bOf(p.id) && bOf(p.id).us) || burners.find((p) => bOf(p.id)) || burners[0], pr = prots.find((p) => p.id === 'p94' && has(p.id)) || prots.find((p) => has(p.id) && p.price >= 250) || prots.find((p) => has(p.id)) || prots[0];
     const exOff = ex ? (bOf(ex.id) ? Number(bOf(ex.id).off) || 0 : 30) : 30, cents = cb.cents != null ? Number(cb.cents) : 0.1, r990 = cb.round === '9.90' && M.has06();
-    return '<div class="panel"><h3>Promos de verano: proteína + quemador</h3>' +
+    return '<details class="panel fold" data-open="combo"' + (pv.open.combo ? ' open' : '') + '><summary><b>Promos proteína + quemador</b><small>' + (cb.active !== false && (cb.proteins || []).length ? (cb.proteins || []).length + ' proteínas en promo' : 'Apagadas') + '</small></summary>' +
       (M.has05() ? (M.has06() ? '' : '<div class="note note--warn">Para redondear a precios que terminan en 9.90 falta ejecutar 06_redondeo.sql en Supabase. Mientras tanto se restan los céntimos.</div>') : '<div class="note note--warn">Para que salgan en la tienda falta ejecutar 05_promos_dni.sql en Supabase.</div>') +
       '<form class="form" id="cbf"><label class="check"><input type="checkbox" name="active"' + (cb.active !== false && cb.proteins && cb.proteins.length ? ' checked' : '') + '> <span>Mostrar estas promos en la tienda</span></label>' +
       '<p class="fine">Cada proteína marcada sale con un selector de quemador. Precio = proteína + quemador − descuento del quemador' + (r990 ? ', llevado al precio terminado en 9.90 más cercano' : ' − céntimos') +
@@ -328,55 +352,86 @@
       '<label>Regalos a escoger (separados por coma)<input name="gifts" maxlength="200" value="' + esc((cb.gifts || []).join(', ')) + '"></label>' +
       '<div class="row2"><label>Redondeo del precio<select name="round">' + (M.has06() || cb.round === '9.90' ? '<option value="9.90"' + (cb.round === '9.90' ? ' selected' : '') + '>Terminar en 9.90 (el más cercano: 408 → 409.90)</option>' : '') + '<option value=""' + (cb.round === '9.90' ? '' : ' selected') + '>Restar céntimos (408 → 407.90)</option></select></label>' +
       '<label>Céntimos que se restan (S/)<input name="cents" type="number" min="0" max="0.99" step="0.01" value="' + cents + '"></label></div>' +
-      '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=promos">PDF de promociones</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="imprimir.html?tipo=productos">PDF de productos</a><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="catalogo.html?tipo=todo">Catálogo con fotos</a></div></form></div>';
+      '<div class="bar"><button class="btn btn--gold btn--sm">Guardar promos de verano</button></div></form></details>';
   }
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.matches('[data-packtg]')) { const pk = M.pack(t.closest('tr').dataset.pack); pk.active = !pk.active; t.setAttribute('aria-pressed', String(pk.active)); M.save(); }
-    else if (t.matches('[data-editpack]')) editPack(t.closest('tr').dataset.pack);
+    const pid = () => t.closest('[data-pack]').dataset.pack;
+    if (t.matches('[data-packtg]')) { const pk = M.pack(pid()); pk.active = !pk.active; M.save(); views.packs(); toast(pk.active ? 'Ya se ve en la tienda ✓' : 'Oculta: ya no sale en la tienda'); }
+    else if (t.matches('[data-editpack]')) editPack(pid());
     else if (t.matches('[data-newpack]')) editPack(null);
+    else if (t.matches('[data-delpack]')) delPack(pid());
+    else if (t.matches('[data-backpack]')) {
+      const def = window.MQG_DEFAULTS.packs, i = def.findIndex((d) => d.id === t.dataset.backpack), list = db().packs;
+      // vuelve a su lugar: antes de la siguiente promo que todavía existe
+      let at = list.length; for (let k = i + 1; k < def.length; k++) { const j = list.findIndex((p) => p.id === def[k].id); if (j >= 0) { at = j; break; } }
+      const same = list.find((p) => p.group && p.group === def[i].group && p.fam === def[i].fam);
+      list.splice(at, 0, Object.assign(JSON.parse(JSON.stringify(def[i])), same && same.sheet ? { sheet: same.sheet } : {}));
+      M.save(); views.packs(); toast('Promo recuperada ✓');
+    }
+  });
+  function delPack(id) {
+    const pk = M.pack(id);
+    openModal('<h3>¿Eliminar esta promo?</h3><p><b>' + esc(pk.name) + '</b> · ' + money(pk.price) + '</p><p class="fine">Si solo quieres que no salga por un tiempo, usa “Ocultar”.</p><div class="bar"><button class="btn btn--gold btn--sm" id="dlhide">Solo ocultar</button><button class="tbtn tbtn--danger" id="dlok">Sí, eliminar</button><button class="tbtn" data-close>Cancelar</button></div>');
+    $('#dlhide').addEventListener('click', () => { pk.active = false; M.save(); closeModal(); views.packs(); toast('Oculta: ya no sale en la tienda'); });
+    $('#dlok').addEventListener('click', () => { db().packs = db().packs.filter((x) => x.id !== id); M.save(); closeModal(); views.packs(); toast('Promo eliminada'); });
+  }
+  // cambios directos en la tarjeta: precio y flyer
+  document.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.matches('[data-pkprice]')) {
+      const pk = M.pack(t.closest('[data-pack]').dataset.pack), v = Number(t.value);
+      if (!(v > 0)) { t.value = pk.price; toast('Escribe un precio mayor que 0'); return; }
+      pk.price = v; M.save(); toast('Precio guardado: ' + money(v) + ' ✓');
+    } else if (t.matches('[data-pkflyer], [data-shflyer]') && t.files[0]) {
+      const btn = t.closest('label'), was = btn.firstChild.textContent; btn.firstChild.textContent = 'Subiendo…'; btn.classList.add('is-busy');
+      try {
+        const url = await M.uploadImage(await fileToDataURL(t.files[0], 1500), 'promo');
+        if (t.matches('[data-pkflyer]')) M.pack(t.closest('[data-pack]').dataset.pack).image = url;
+        else { const k = t.closest('[data-sheet]').dataset.sheet, s = sheetsOf().find((x) => x.k === k); s.list.forEach((pk) => { pk.sheet = url; }); if (pv.open[k]) pv.open[url] = true; }
+        M.save(); views.packs(); toast('Flyer cambiado ✓');
+      } catch (er) { btn.firstChild.textContent = was; btn.classList.remove('is-busy'); t.value = ''; toast(er && er.message ? er.message : 'No se pudo leer la imagen'); }
+    }
   });
   function editPack(id) {
     const pk = id ? M.pack(id) : { id: '', name: '', tagline: '', items: [], price: 0, gift: '', active: true };
     const opts = db().products.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name + ' · ' + p.detail + ' — ' + money(p.price)) + '</option>').join('');
-    openModal('<h3>' + (id ? 'Editar pack' : 'Nuevo pack') + '</h3><p>Elige los productos y el precio del combo.</p><form class="form" id="pkform">' +
-      '<label>Nombre<input name="name" required value="' + esc(pk.name) + '"></label>' +
+    openModal('<h3>' + (id ? 'Editar promo' : 'Agregar promo') + '</h3><form class="form" id="pkform">' +
+      (pk.group ? '' : '<label class="drop"><img id="pkimg" alt=""' + (pk.image ? ' src="' + esc(pk.image) + '"' : ' hidden') + '><span><b>1. Flyer</b><small id="pkimgt">' + (pk.image ? 'Toca para cambiarlo' : 'Toca para elegir la foto (opcional)') + '</small></span><input type="file" accept="image/*" id="pkimgf" hidden></label>') +
+      '<label>' + (pk.group ? '' : '2. ') + 'Nombre<input name="name" required maxlength="90" placeholder="Ej. Pack Volumen" value="' + esc(pk.name) + '"></label>' +
+      '<label>' + (pk.group ? '' : '3. ') + 'Productos que lleva<select id="pkadd"><option value="">+ Agregar un producto…</option>' + opts + '</select></label><div id="pkitems"></div>' +
+      '<div class="row2"><label>' + (pk.group ? '' : '4. ') + 'Precio de la promo (S/)<input name="price" type="number" min="1" step="0.5" required value="' + (pk.price || '') + '"></label>' +
+      '<label>' + (pk.group ? '' : '5. ') + 'Regalo (opcional)<input name="gift" value="' + esc(pk.gift || '') + '" placeholder="Ej. Shaker MQG"></label></div>' +
+      '<details class="fold"><summary><b>Más opciones</b><small>frase, precio normal, etiqueta y color</small></summary>' +
       '<label>Frase corta<input name="tagline" value="' + esc(pk.tagline || '') + '"></label>' +
-      '<div class="row2"><label>Etiqueta (ej. La más pedida)<input name="badge" maxlength="20" value="' + esc(pk.badge || '') + '"></label>' +
-      '<label>Color de la promo<select name="theme">' + [['gold', 'Dorado'], ['hot', 'Rojo'], ['blue', 'Azul'], ['violet', 'Morado']].map((o) => '<option value="' + o[0] + '"' + ((pk.theme || 'gold') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+      '<div class="row2"><label>Precio normal a mostrar (S/)<input name="regular" type="number" min="0" step="0.5" value="' + (pk.regular || '') + '" placeholder="Vacío = suma de los productos"></label>' +
+      '<label>Además trae<input name="extras" value="' + esc((pk.extras || []).join(', ')) + '" placeholder="Ej. Sobre de preentreno"></label></div>' +
       '<label class="check"><input type="checkbox" name="featured"' + (pk.featured ? ' checked' : '') + '> <span>Mostrar en grande en “Promos de la semana”</span></label>' +
-      '<label>Agregar producto<select id="pkadd"><option value="">Elegir…</option>' + opts + '</select></label>' +
-      '<div id="pkitems"></div>' +
-      '<div class="row2"><label>Precio del pack (S/)<input name="price" type="number" min="0" step="0.5" required value="' + (pk.price || '') + '"></label>' +
-      '<label>Regalo del pack<input name="gift" value="' + esc(pk.gift || '') + '"></label></div>' +
-      '<div class="row2"><label>Precio regular a mostrar (S/, opcional)<input name="regular" type="number" min="0" step="0.5" value="' + (pk.regular || '') + '" placeholder="Vacío = suma de los productos"></label>' +
-      '<label>Además trae (no descuenta stock)<input name="extras" value="' + esc((pk.extras || []).join(', ')) + '" placeholder="ej. Sobre de pre-entreno"></label></div>' +
-      '<div class="row2"><label>Foto / flyer de la promo<input type="file" accept="image/*" id="pkimgf"></label><label>o enlace de la foto<input name="image" value="' + esc(pk.image && !pk.image.startsWith('data:') ? pk.image : '') + '"></label></div>' +
-      (pk.image ? '<img id="pkimg" src="' + esc(pk.image) + '" alt="" style="width:120px;border-radius:10px">' : '<img id="pkimg" alt="" style="width:120px;border-radius:10px" hidden>') +
-      '<div style="display:flex;justify-content:space-between;gap:10px">' + (id ? '<button type="button" class="tbtn tbtn--danger" id="pkdel">Eliminar</button>' : '<span></span>') + '<button class="btn btn--gold btn--sm">Guardar</button></div></form>');
+      '<div class="row2"><label>Etiqueta<input name="badge" maxlength="20" value="' + esc(pk.badge || '') + '" placeholder="Ej. La más pedida"></label>' +
+      '<label>Color<select name="theme">' + [['gold', 'Dorado'], ['hot', 'Rojo'], ['blue', 'Azul'], ['violet', 'Morado']].map((o) => '<option value="' + o[0] + '"' + ((pk.theme || 'gold') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
+      (pk.image && !pk.group ? '<label class="check"><input type="checkbox" name="noimg"> <span>Quitar el flyer y mostrar las fotos de los productos</span></label>' : '') + '</details>' +
+      '<div class="bar"><button class="btn btn--gold btn--sm">' + (id ? 'Guardar cambios' : 'Publicar promo') + '</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>');
     let items = pk.items.slice(), img = null;
-    $('#pkimgf').addEventListener('change', async (e) => { const fl = e.target.files[0]; if (!fl) return; img = await fileToDataURL(fl, 900); const im = $('#pkimg'); im.src = img; im.hidden = false; });
+    if ($('#pkimgf')) $('#pkimgf').addEventListener('change', async (e) => { const fl = e.target.files[0]; if (!fl) return; try { img = await fileToDataURL(fl, 1500); const im = $('#pkimg'); im.src = img; im.hidden = false; $('#pkimgt').textContent = 'Listo. Toca para cambiarlo'; } catch (er) { toast('No se pudo leer la imagen'); } });
     const draw = () => {
       const reg = items.reduce((s, x) => s + (M.product(x) ? M.product(x).price : 0), 0);
-      $('#pkitems').innerHTML = (items.length ? items.map((x, i) => { const p = M.product(x); return '<div class="reward" style="margin-bottom:6px"><span>' + esc(p ? p.name + ' · ' + p.detail : x) + '</span><button type="button" class="tbtn tbtn--danger" data-rmi="' + i + '">Quitar</button></div>'; }).join('') : '<p class="fine">Sin productos aún.</p>') +
-        '<p class="fine">Precio normal sumado: <b>' + money(reg) + '</b></p>';
+      $('#pkitems').innerHTML = (items.length ? items.map((x, i) => { const p = M.product(x); return '<div class="reward" style="margin-bottom:6px"><span>' + esc(p ? p.name + ' · ' + p.detail : x) + '</span><button type="button" class="tbtn tbtn--danger" data-rmi="' + i + '">Quitar</button></div>'; }).join('') + '<p class="fine">Por separado cuestan <b>' + money(reg) + '</b></p>' : '<p class="fine">Elige al menos 2 productos.</p>');
     };
     draw();
     $('#pkadd').addEventListener('change', (e) => { if (e.target.value) { items.push(e.target.value); e.target.value = ''; draw(); } });
     $('#pkitems').addEventListener('click', (e) => { const b = e.target.closest('[data-rmi]'); if (b) { items.splice(Number(b.dataset.rmi), 1); draw(); } });
-    if (id) $('#pkdel').addEventListener('click', () => { if (!confirm('¿Eliminar el pack “' + pk.name + '”?')) return; db().packs = db().packs.filter((x) => x.id !== id); M.save(); closeModal(); rerender(); });
     $('#pkform').addEventListener('submit', async (e) => {
-      e.preventDefault(); const f = e.target;
-      if (items.length < 2) { toast('Un pack necesita al menos 2 productos'); return; }
-      if (img) { try { img = await M.uploadImage(img, 'promo'); } catch (er) { toast(er.message); return; } }
-      pk.regular = Math.max(0, Number(f.regular.value) || 0) || undefined;
+      e.preventDefault(); const f = e.target; if (f.dataset.busy) return;
+      if (items.length < 2) { toast('Una promo necesita al menos 2 productos'); return; }
+      f.dataset.busy = '1';
+      if (img) { try { img = await M.uploadImage(img, 'promo'); } catch (er) { delete f.dataset.busy; toast(er.message); return; } }
+      pk.regular = Math.max(0, Number(f.regular.value) || 0); if (!pk.regular) delete pk.regular;
       pk.extras = f.extras.value.split(',').map((s) => s.trim()).filter(Boolean); if (!pk.extras.length) delete pk.extras;
-      if (img) pk.image = img; else if (f.image.value.trim()) pk.image = f.image.value.trim(); else delete pk.image;
-      if (!pk.regular) delete pk.regular;
+      if (img) pk.image = img; else if (f.noimg && f.noimg.checked) delete pk.image;
       pk.badge = f.badge.value.trim(); pk.theme = f.theme.value; pk.featured = f.featured.checked;
       pk.name = f.name.value.trim(); pk.tagline = f.tagline.value.trim(); pk.items = items; pk.price = Number(f.price.value) || 0; pk.gift = f.gift.value.trim();
-      if (!id) { pk.id = M.uid('pk-').toLowerCase(); db().packs.push(pk); }
-      M.save(); closeModal(); rerender(); toast('Pack guardado ✓');
+      if (!id) { pk.id = M.uid('pk-').toLowerCase(); db().packs.unshift(pk); }
+      M.save(); closeModal(); rerender(); toast(id ? 'Cambios guardados ✓' : 'Promo publicada ✓');
     });
   }
 
@@ -458,7 +513,7 @@
   const dup = (o) => { const d = sameAs(o), w = o.status === 'cancelado' || o.status === 'entregado' ? '' : o.dniWarn;
     return (d ? '<span class="dup" title="Puede ser la misma persona con otro celular. Revísalo antes de confirmar el descuento.">⚠ ' + esc(d) + '</span>' : '') +
       (w ? '<span class="dup" title="Revisa su DNI antes de marcarlo como pagado.">⚠ ' + esc(w) + '</span>' : ''); };
-  const spinText = (o) => 'Hola ' + o.customer.name.split(' ')[0] + ', ¡gracias por tu compra en Suplementos MQG! Ya puedes girar la ruleta con tu código ' + o.id + ' y este celular: ' + SHOP + '#ruleta';
+  const spinText = (o) => 'Hola' + (o.customer.name ? ' ' + o.customer.name.trim().split(' ')[0] : '') + ', ¡gracias por tu compra en Suplementos MQG! Ya puedes girar la ruleta con tu código ' + o.id + ' y este celular: ' + SHOP + '#ruleta';
   function ordersTable(list, compact) {
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Sede</th>' + (compact ? '' : '<th>Entrega</th><th>Pago</th><th>Detalle</th>') + '<th class="n">Total</th><th>Estado</th>' + (compact ? '' : '<th></th>') + '</tr></thead><tbody>' +
       (list.length ? list.map((o) => '<tr><td><b>' + esc(o.id) + '</b>' + (o.channel === 'tienda' ? '<br><span class="pill">Tienda</span>' : '') + '</td><td>' + fmtDate(o.date) + '</td>' +
@@ -558,13 +613,22 @@ f.addEventListener('submit', async (ev) => {
   });
   // ---------- ficha del cliente ----------
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-ficha]'); if (b) openFicha(b.dataset.ficha); });
+  // código de la ruleta de una compra: listo si está pagada y no se usó
+  const codeOf = (o, c) => { const full = db().orders.find((x) => x.id === o.id), used = o.spinUsed != null ? o.spinUsed : full ? !!full.spinUsed : false; return { id: o.id, phone: o.phone || c.phone, state: o.status === 'cancelado' ? 'no' : used ? 'used' : o.status === 'entregado' ? 'ok' : 'wait' }; };
+  const codeLink = (k, name, label, cls) => '<a class="' + cls + '" target="_blank" rel="noopener" href="' + esc(wa(k.phone, spinText({ id: k.id, customer: { name: name || '' } }))) + '">' + label + '</a>';
+  function codeBox(c, name) {
+    const list = c.history.map((o) => codeOf(o, c)), ok = list.find((k) => k.state === 'ok'), wait = list.find((k) => k.state === 'wait');
+    if (ok) return '<div class="codebox"><div><small>Código para girar la ruleta</small><b>' + esc(ok.id) + '</b></div>' + codeLink(ok, name, 'Enviar por WhatsApp', 'btn btn--wa btn--sm') + '</div>';
+    if (wait) return '<div class="codebox"><div><small>Código ' + esc(wait.id) + '</small><span>Se activa cuando marques el pedido como pagado.</span></div></div>';
+    return list.some((k) => k.state === 'used') ? '<div class="codebox"><div><small>Código de la ruleta</small><span>Ya usó el de su última compra. Con la siguiente tendrá otro.</span></div></div>' : '';
+  }
   async function openFicha(phone) {
     openModal('<h3>Ficha del cliente</h3><p>Buscando…</p>');
     let c; try { c = await M.staffCustomer(phone); } catch (er) { openModal('<h3>Ficha del cliente</h3><p class="form__msg err">' + esc(er.message) + '</p>'); return; }
     const p = c.profile || {}, b = p.birthday || '';
     const others = (c.phones || []).filter((x) => x !== c.phone);
     openModal('<h3>' + esc(c.name || 'Cliente') + '</h3><p>' + esc(c.phone) + ' · ' + plural(c.stamps, 'sello') + ' ' + stampsHTML(c.stamps) + '</p>' +
-      (others.length ? '<p class="fine">Sus sellos se juntan por DNI con: ' + others.map(esc).join(', ') + '</p>' : '') +
+      (others.length ? '<p class="fine">Sus sellos se juntan por DNI con: ' + others.map(esc).join(', ') + '</p>' : '') + codeBox(c, c.name) +
       '<form class="form" id="fif"><div class="row2"><label>Nombre<input name="name" maxlength="60" value="' + esc(c.name || '') + '"></label>' +
       '<label>DNI<input name="dni" inputmode="numeric" maxlength="8" placeholder="8 números" value="' + esc(p.dni || c.dni || '') + '"></label></div>' +
       '<div class="row2"><label>Cumpleaños<span class="bday"><select name="bd" aria-label="Día"><option value="">Día</option>' + Array.from({ length: 31 }, (_, i) => i + 1).map((d) => '<option' + (b && Number(b.slice(3)) === d ? ' selected' : '') + '>' + d + '</option>').join('') + '</select>' +
@@ -573,7 +637,7 @@ f.addEventListener('submit', async (ev) => {
       '<label>Notas<textarea name="notes" maxlength="500" placeholder="Ej. Prefiere vainilla, entrena en la mañana">' + esc(p.notes || '') + '</textarea></label>' +
       '<label class="check"><input type="checkbox" name="consent"' + (p.consent ? ' checked' : '') + '> <span>Me dio permiso para escribirle promos y saludos por WhatsApp</span></label>' +
       '<div><button class="btn btn--gold btn--sm">Guardar ficha</button></div></form>' +
-      '<h4 class="hsub">Historial</h4>' + (c.history.length ? '<ul class="hist">' + c.history.map((o) => '<li><div><b>' + fmtDate(o.date) + ' · ' + esc(sedeName(o.sede)) + '</b><small>' + esc((o.items || []).join(', ')) + '</small></div><div class="n"><b>' + money(o.total) + '</b><small>' + (o.status === 'cancelado' ? 'cancelado' : o.stamp === false ? 'sin sello' : o.status === 'entregado' ? '+1 sello' : stl(o.status)) + (o.phone && o.phone !== c.phone ? ' · ' + esc(o.phone) : '') + '</small></div></li>').join('') + '</ul>' : '<p class="fine">Sin compras' + (M.isOwner() ? '' : ' en tu sede') + '.</p>') +
+      '<h4 class="hsub">Historial</h4>' + (c.history.length ? '<ul class="hist">' + c.history.map((o) => '<li><div><b>' + fmtDate(o.date) + ' · ' + esc(sedeName(o.sede)) + '</b><small>' + esc((o.items || []).join(', ')) + '</small></div><div class="n"><b>' + money(o.total) + '</b><small>' + (o.status === 'cancelado' ? 'cancelado' : o.stamp === false ? 'sin sello' : o.status === 'entregado' ? '+1 sello' : stl(o.status)) + (o.phone && o.phone !== c.phone ? ' · ' + esc(o.phone) : '') + '</small>' + (codeOf(o, c).state === 'ok' ? codeLink(codeOf(o, c), c.name, 'Enviar código', 'tbtn tbtn--a') : codeOf(o, c).state === 'used' ? '<small>ya giró</small>' : '') + '</div></li>').join('') + '</ul>' : '<p class="fine">Sin compras' + (M.isOwner() ? '' : ' en tu sede') + '.</p>') +
       (M.isOwner() ? '<h4 class="hsub">Cambió de número</h4><form class="bar" id="mvf"><input name="to" inputmode="numeric" maxlength="12" placeholder="Celular nuevo" required><button class="tbtn">Pasar todo al nuevo</button></form><p class="fine">Pasa sus compras, sellos, premios y ficha. Si el número nuevo ya tiene compras, se suman.</p>' : ''));
     $('#fif').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target; if (f.dataset.busy) return;
@@ -584,7 +648,10 @@ f.addEventListener('submit', async (ev) => {
       f.dataset.busy = '1';
       try {
         await M.saveCustomer({ phone: c.phone, name: f.name.value.trim(), dni: M.normDni(f.dni.value), birthday: d ? String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0') : '', goal: f.goal.value, notes: f.notes.value.trim(), consent: f.consent.checked });
+        const nm = f.name.value.trim(), box = codeBox(c, nm);
         closeModal(); toast('Ficha guardada ✓'); if (tab === 'clientes') rerender();
+        // siguiente paso: mandarle su código
+        if (box.includes('btn--wa')) openModal('<h3>Ficha guardada ✓</h3><p>¿Le mandas su código a ' + esc(nm || c.phone) + '?</p>' + box + '<div class="bar" style="margin-top:14px"><button class="tbtn" data-close>Ahora no</button></div>');
       } catch (er) { delete f.dataset.busy; toast(er.message); }
     });
     if ($('#mvf')) $('#mvf').addEventListener('submit', async (e) => {
@@ -645,10 +712,33 @@ f.addEventListener('submit', async (ev) => {
           '<td class="n">' + money(c.spent) + '</td><td>' + (rw.length ? '<span class="pill pill--ok">' + rw.length + ' pendiente' + (rw.length > 1 ? 's' : '') + '</span>' : '<span class="muted">—</span>') + '</td>' +
           '<td>' + fmtDate(c.last) + '</td><td><button class="tbtn" data-ficha="' + esc(c.phone) + '">Ficha</button> <a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(c.phone)) + '">WhatsApp</a></td></tr>';
       }).join('') : '<tr><td colspan="9" class="empty-row">Aún no hay clientes. Aparecerán con su primer pedido.</td></tr>') +
-      '</tbody></table></div>';
+      '</tbody></table></div>' +
+      '<div class="panel danger"><div><h3>Reiniciar clientes</h3><p class="fine">Deja en 0 los clientes, sus compras, sellos y premios. Úsalo para borrar las pruebas antes de empezar.</p></div><div class="bar"><button class="tbtn tbtn--danger" data-resetc' + (M.has12() ? '' : ' disabled') + '>Reiniciar clientes a 0</button><span id="undoc"></span></div>' + (M.has12() ? '' : '<p class="fine">Falta ejecutar 12_descuentos_clientes.sql en Supabase.</p>') + '</div>';
+    if (M.has12()) M.lastReset().then((r) => { const u = $('#undoc'); if (u && r) u.innerHTML = '<button class="tbtn" data-undoc>Deshacer el reinicio del ' + esc(fmtDate(r.date)) + ' (' + plural(r.orders, 'compra') + ')</button>'; }).catch(() => {});
     $('#cq').addEventListener('input', (e) => { cq = e.target.value; const pos = e.target.selectionStart; views.clientes(); const i = $('#cq'); i.focus(); i.setSelectionRange(pos, pos); });
     bindLookup();
   }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-resetc], [data-undoc]'); if (!b) return;
+    if (b.matches('[data-undoc]')) {
+      openModal('<h3>¿Deshacer el reinicio?</h3><p>Vuelven los clientes, compras, sellos y premios de antes. Lo nuevo se queda.</p><div class="bar"><button class="btn btn--gold btn--sm" id="undook">Sí, recuperar</button><button class="tbtn" data-close>Cancelar</button></div>');
+      $('#undook').addEventListener('click', async (ev) => { ev.target.disabled = true; try { const r = await M.undoReset(); closeModal(); rerender(); toast('Recuperado: ' + plural(r.orders, 'compra')); } catch (er) { ev.target.disabled = false; toast(er.message); } });
+      return;
+    }
+    const n = M.customers().length, d = db();
+    if (!n && !d.orders.length && !d.customers.length) { toast('Ya está en 0: no hay clientes'); return; }
+    openModal('<h3>Reiniciar clientes a 0</h3><p>Se van a borrar:</p><ul class="rs"><li><b>' + n + '</b> ' + (n === 1 ? 'cliente' : 'clientes') + ' con su ficha y sus sellos</li><li><b>' + d.orders.length + '</b> ' + (d.orders.length === 1 ? 'pedido o venta' : 'pedidos y ventas') + ' (el Resumen también queda en S/ 0)</li><li><b>' + d.rewards.length + '</b> ' + (d.rewards.length === 1 ? 'premio' : 'premios') + ' de ruleta</li></ul>' +
+      '<p class="fine">No se tocan: productos, precios, promos, flyers, stock, sorteo ni equipo. Queda una copia guardada para deshacerlo desde aquí mismo.</p>' +
+      '<form class="form" id="rsf"><label>Para confirmar, escribe REINICIAR<input name="w" autocomplete="off" autocapitalize="characters" required></label><div class="bar"><button class="btn btn--sm btn--red" disabled>Borrar todo y empezar de 0</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>');
+    const f = $('#rsf'), go = f.querySelector('.btn'), ok = () => f.w.value.trim().toUpperCase() === 'REINICIAR';
+    f.w.addEventListener('input', () => { go.disabled = !ok(); }); f.w.focus();
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); if (!ok() || go.dataset.busy) return; go.dataset.busy = '1'; go.disabled = true; go.textContent = 'Reiniciando…';
+      try { await M.resetCustomers('REINICIAR'); lk.phone = ''; cq = ''; closeModal(); rerender(); toast('Listo: clientes en 0 ✓'); }
+      catch (er) { delete go.dataset.busy; go.disabled = false; go.textContent = 'Borrar todo y empezar de 0'; toast(er.message); }
+    });
+  });
 
   // ================= EQUIPO (solo dueño) =================
   views.equipo = function () {

@@ -98,6 +98,7 @@
   // en línea: ¿ya se ejecutó 05_promos_dni.sql? (promos de verano, DNI y ruleta nueva)
   const has05 = () => !ONLINE || !!db.settings.v05;
   const has06 = () => !ONLINE || !!db.settings.v06;
+  const has12 = () => !ONLINE || !!db.settings.v12;   // 12_descuentos_clientes.sql: descuento inteligente, reinicio de clientes
   // precio de la promo: con round 9.90 va al precio terminado en 9.90 más cercano (438 − 30 = 408 → 409.90)
   function comboPrice(reg, off, cb) {
     const v = reg - (Number(off) || 0); let r;
@@ -207,6 +208,79 @@
   }
   const customerLoaded = (phone) => !remoteCustomer() || !!cust[normPhone(phone)];
 
+  // ---------- descuento inteligente (productos agregados uno por uno) ----------
+  // Las promos son la base. Se comparan dos caminos y se queda el que más le conviene al cliente:
+  //  A) los productos sueltos que forman una promo activa pagan el precio de esa promo (con su regalo),
+  //     y lo que sobra puede ganar el descuento por monto;
+  //  B) todo lo suelto gana solo el descuento por monto.
+  // Descuento por monto: desde "min" con "units" productos → "off"; si se parece a una promo
+  // (mismas categorías) y llega a "simMin" → "simOff". Igual en la base de datos (mqg_smart).
+  const SMART = { on: true, min: 180, off: 30, units: 2, simMin: 120, simOff: 20 };
+  function smartCfg() { const c = Object.assign({}, SMART, db.settings.smart); return has12() && c.on !== false ? c : null; }
+  const num = (v) => Number(v) || 0;
+  const activePacks = () => db.packs.filter((pk) => pk.active !== false && pk.items.length > 1);
+  const looseSum = (q) => Object.keys(q).reduce((s, id) => s + unitPrice(product(id)) * q[id], 0);
+  function smartLevel(q, cfg) {
+    const ids = Object.keys(q).filter((id) => q[id] > 0), units = ids.reduce((s, id) => s + q[id], 0), sum = looseSum(q);
+    if (units < Math.max(1, num(cfg.units))) return 0;
+    if (num(cfg.off) > 0 && sum >= num(cfg.min)) return Math.min(num(cfg.off), sum);
+    if (num(cfg.simOff) > 0 && sum >= num(cfg.simMin)) {
+      const cats = new Set(ids.map((id) => product(id).cat));
+      if (activePacks().some((pk) => { const pc = new Set(pk.items.map((id) => (product(id) || {}).cat)); return pc.size > 1 && [...pc].every((c) => cats.has(c)); })) return Math.min(num(cfg.simOff), sum);
+    }
+    return 0;
+  }
+  // cart → { off, matches: [{ name, save, gift }], level }
+  function smartOf(cart, firstPct) {
+    const none = { off: 0, matches: [], level: 0 }, cfg = smartCfg(); if (!cfg) return none;
+    const loose = {};
+    cart.forEach((c) => { if (c.kind !== 'pack' && c.kind !== 'combo' && product(c.id)) loose[c.id] = (loose[c.id] || 0) + c.qty; });
+    if (!Object.keys(loose).length) return none;
+    const left = Object.assign({}, loose), matches = []; let saved = 0;
+    const packs = activePacks(), cb = comboCfg();
+    for (let n = 0; n < 20; n++) {
+      let best = null;
+      packs.forEach((pk) => {
+        const need = {}; pk.items.forEach((id) => { need[id] = (need[id] || 0) + 1; });
+        if (!Object.keys(need).every((id) => product(id) && (left[id] || 0) >= need[id])) return;
+        const save = Math.round((looseSum(need) - pk.price) * 100) / 100;
+        if (save > 0 && (!best || save > best.save)) best = { name: pk.name, save, gift: pk.gift || '', need };
+      });
+      if (cb) (cb.proteins || []).forEach((a) => (cb.burners || []).forEach((b) => {
+        if (!(left[a] > 0) || !(left[b.id] > 0) || a === b.id) return;
+        const k = comboOf({ id: a, burner: b.id }); if (!k) return;
+        const save = Math.round((unitPrice(k.p) + unitPrice(k.b) - k.price) * 100) / 100;
+        if (save > 0 && (!best || save > best.save)) best = { name: 'Promo ' + k.p.name + ' + ' + k.b.name, save, gift: (cb.gifts || []).length ? '1 a escoger: ' + cb.gifts.join(' / ') : '', need: { [a]: 1, [b.id]: 1 } };
+      }));
+      if (!best) break;
+      Object.keys(best.need).forEach((id) => { left[id] -= best.need[id]; });
+      saved += best.save; matches.push({ name: best.name, save: best.save, gift: best.gift });
+    }
+    const all = looseSum(loose), rest = looseSum(left), pct = num(firstPct) / 100;
+    const lvRest = smartLevel(left, cfg), lvAll = smartLevel(loose, cfg);
+    // el 5 % de la 1ra compra solo cuenta en lo que no entró en una promo
+    const a = saved + lvRest + pct * (rest - lvRest), b = lvAll + pct * (all - lvAll);
+    if (matches.length && a >= b - 0.001) return { off: saved + lvRest, matches, level: lvRest, base: rest - lvRest };
+    return { off: lvAll, matches: [], level: lvAll, base: all - lvAll };
+  }
+  // qué le falta al cliente para ganar más: completar una promo o llegar al monto
+  function smartHint(cart, sede) {
+    const cfg = smartCfg(); if (!cfg) return null;
+    const now = smartOf(cart, 0), loose = {};
+    cart.forEach((c) => { if (c.kind === 'product' && product(c.id)) loose[c.id] = (loose[c.id] || 0) + c.qty; });
+    if (!Object.keys(loose).length || now.matches.length) return null;
+    let best = null;
+    activePacks().forEach((pk) => {
+      const miss = pk.items.filter((id) => !loose[id]); if (miss.length !== 1 || miss.length === pk.items.length) return;
+      const p = product(miss[0]); if (!p || p.active === false || availOf(p, sede) <= 0) return;
+      const save = looseSum(pk.items.reduce((o, id) => { if (product(id)) o[id] = (o[id] || 0) + 1; return o; }, {})) - pk.price;
+      if (save > now.off && (!best || save > best.save + 0.001 || (Math.abs(save - best.save) < 0.001 && unitPrice(p) < unitPrice(best.p)))) best = { p, save, price: pk.price, name: pk.name, gift: pk.gift || '' };
+    });
+    const sum = looseSum(loose), units = Object.values(loose).reduce((s, n) => s + n, 0);
+    const amount = num(cfg.off) > now.off ? { missing: Math.max(0, num(cfg.min) - sum), units: Math.max(0, num(cfg.units) - units), off: num(cfg.off), pct: Math.min(100, sum / Math.max(1, num(cfg.min)) * 100) } : null;
+    return best || amount ? { pack: best, amount } : null;
+  }
+
   // ---------- cálculo del carrito ----------
   // cart: [{kind:'product'|'pack', id, qty}]
   function quote(cart, opts) {
@@ -241,9 +315,15 @@
 
     const discounts = [];
     const isFirst = known && purchases(phone, dni) === 0;
+    const smart = smartOf(cart, isFirst ? db.settings.firstPct : 0);
+    smart.matches.forEach((m) => {
+      discounts.push({ label: 'Armaste: ' + m.name, amount: m.save });
+      if (m.gift) gifts.push({ label: m.gift, from: m.name });
+    });
+    if (smart.level > 0) discounts.push({ label: 'Descuento por juntar productos', amount: smart.level });
     let pctOff = 0, loyaltyPos = null, loyaltyMissing = 0;
     const stamp = subtotal >= stampMin();          // ¿esta compra gana sello?
-    const firstBase = has05() ? prodSub : subtotal; // el 5 % es para los productos por unidad
+    const firstBase = smart.off > 0 ? smart.base : has05() ? prodSub : subtotal; // el 5 % es para los productos por unidad que no entraron en una promo
     if (isFirst && db.settings.firstPct > 0) {
       if (firstBase > 0) {
         pctOff = db.settings.firstPct;
@@ -252,7 +332,7 @@
     } else if (known) {
       const l = loyaltyFor(phone, dni);
       if (l && !stamp) loyaltyMissing = stampMin() - subtotal;
-      else if (l) { pctOff = l.pct; loyaltyPos = l.pos; discounts.push({ label: 'Tarjeta MQG · ' + l.label + ' −' + l.pct + '%', amount: subtotal * l.pct / 100 }); }
+      else if (l) { pctOff = l.pct; loyaltyPos = l.pos; discounts.push({ label: 'Tarjeta MQG · ' + l.label + ' −' + l.pct + '%', amount: (subtotal - smart.off) * l.pct / 100 }); }
     }
 
     let reward = null, freeShip = false;
@@ -278,7 +358,7 @@
     const total = Math.max(0, subtotal - disc) + deliveryFee;
     const savings = (regular - subtotal) + disc + (baseFee - deliveryFee);
     const count = cart.reduce((s, c) => s + c.qty, 0);
-    return { lines, regular, subtotal, prodSub, promoSavings: regular - subtotal, discounts, disc, deliveryFee, baseFee, total, savings, gifts, reward, isFirst, known, toThreshold, count, pctOff, stamp, loyaltyPos, loyaltyMissing, toStamp: Math.max(0, stampMin() - subtotal) };
+    return { lines, regular, subtotal, prodSub, promoSavings: regular - subtotal, smart, discounts, disc, deliveryFee, baseFee, total, savings, gifts, reward, isFirst, known, toThreshold, count, pctOff, stamp, loyaltyPos, loyaltyMissing, toStamp: Math.max(0, stampMin() - subtotal) };
   }
 
   function putProfile(p) { db.customers = db.customers.filter((c) => c.phone !== p.phone); db.customers.unshift(p); return p; }
@@ -593,7 +673,7 @@
       const set = phonesOf(ph, dni), mine = db.orders.filter((o) => set.has(o.customer.phone)), p = profile(ph);
       return { phone: ph, dni, phones: [...set], name: p.name || (mine[0] ? mine[0].customer.name : ''), purchases: purchases(ph, dni), stamps: stamps(ph, dni), loyaltyOpen: loyaltyOpen(ph, dni),
         rewards: db.rewards.filter((r) => set.has(r.phone) && r.status === 'pendiente').slice().reverse(), profile: p,
-        history: mine.filter((o) => canSede(o.sede)).slice(0, 20).map((o) => ({ id: o.id, date: o.date, sede: o.sede, status: o.status, total: o.total, stamp: o.stamp, phone: o.customer.phone, items: o.items.map((i) => i.qty + '× ' + i.name) })) };
+        history: mine.filter((o) => canSede(o.sede)).slice(0, 20).map((o) => ({ id: o.id, date: o.date, sede: o.sede, status: o.status, total: o.total, stamp: o.stamp, phone: o.customer.phone, spinUsed: !!o.spinUsed, items: o.items.map((i) => i.qty + '× ' + i.name) })) };
     }
     const { data, error } = await sb.rpc('staff_customer', { p_phone: ph });
     if (error) throw new Error(errMsg(error));
@@ -632,6 +712,39 @@
     await syncing;
     const { data, error } = await sb.rpc('staff_move_customer', { p_from: f, p_to: t });
     if (error) throw new Error(/schema cache|does not exist/i.test(errMsg(error)) ? 'Falta ejecutar 04_fidelidad.sql en Supabase.' : errMsg(error));
+    await adminLoad(true);
+    return data;
+  }
+  // reiniciar clientes (solo dueño): deja en 0 clientes, compras, sellos y premios. Se guarda una copia para deshacerlo.
+  const RESET_KEY = 'mqg_reset_copy';
+  async function resetCustomers(word) {
+    if (!ONLINE) {
+      if (word !== 'REINICIAR') throw new Error('Escribe REINICIAR para confirmar');
+      localStorage.setItem(RESET_KEY, JSON.stringify({ date: new Date().toISOString(), orders: db.orders, rewards: db.rewards, customers: db.customers }));
+      const n = { orders: db.orders.length }; db.orders = []; db.rewards = []; db.customers = []; save(); return n;
+    }
+    await syncing;
+    const { data, error } = await sb.rpc('admin_reset_customers', { p_confirm: word });
+    if (error) throw new Error(errMsg(error));
+    await adminLoad(true);
+    return data;
+  }
+  async function lastReset() {
+    if (!ONLINE) { const c = JSON.parse(localStorage.getItem(RESET_KEY) || 'null'); return c ? { date: c.date, orders: c.orders.length } : null; }
+    const { data, error } = await sb.rpc('admin_last_reset');
+    if (error) throw new Error(errMsg(error));
+    return data;
+  }
+  async function undoReset() {
+    if (!ONLINE) {
+      const c = JSON.parse(localStorage.getItem(RESET_KEY) || 'null'); if (!c) throw new Error('No hay ningún reinicio para deshacer');
+      const add = (cur, old, k) => cur.concat(old.filter((x) => !cur.some((y) => y[k] === x[k])));
+      db.orders = add(db.orders, c.orders, 'id'); db.rewards = add(db.rewards, c.rewards, 'id'); db.customers = add(db.customers, c.customers, 'phone');
+      localStorage.removeItem(RESET_KEY); save(); return { orders: c.orders.length };
+    }
+    await syncing;
+    const { data, error } = await sb.rpc('admin_undo_reset');
+    if (error) throw new Error(errMsg(error));
     await adminLoad(true);
     return data;
   }
@@ -719,7 +832,7 @@
     save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, comboPrice, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
     product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, availOf, stockFree, has11, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,

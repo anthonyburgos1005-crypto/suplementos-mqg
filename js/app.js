@@ -94,13 +94,31 @@
     ).join('');
   }
 
+  // búsqueda: todas las palabras, sin tildes, y con las palabras que usa la gente
+  const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[-\/]/g, '');
+  const ALIAS = { whey: 'proteina', aisladas: 'proteina isolate', ganadores: 'ganador de peso masa volumen gainer', quemadores: 'quemador grasa definicion', preentrenos: 'preentreno pre entreno energia', aminoacidos: 'bcaa eaa amino recuperacion', creatinas: 'creatina creatine fuerza', salud: 'vitamina omega', snacks: 'barra brownie' };
+  const productText = (p) => plain(p.name + ' ' + p.brand + ' ' + p.detail + ' ' + ((M.CATS.find((c) => c.id === p.cat) || {}).name || '') + ' ' + (ALIAS[p.cat] || ''));
+  const packText = (pk) => plain('promo pack combo ' + pk.name + ' ' + (pk.tagline || '') + ' ' + pk.items.map((id) => { const p = M.product(id); return p ? p.name + ' ' + p.brand : ''; }).join(' '));
+  const matches = (text, q) => plain(q).split(/\s+/).filter(Boolean).every((w) => text.includes(w) || (w.length > 4 && w.endsWith('s') && text.includes(w.slice(0, -1))));
+
+  // buscador de la portada: resultados al escribir, con botón para agregar
+  function renderHeroSearch() {
+    const box = $('#hres'), q = $('#hq').value.trim();
+    if (q.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
+    const first = plain(q), rank = (t) => (plain(t).startsWith(first) ? 0 : plain(t).includes(first) ? 1 : 2);
+    const prods = activeProducts().filter((p) => matches(productText(p), q)).sort((a, b) => rank(a.name) - rank(b.name) || (b.top ? 1 : 0) - (a.top ? 1 : 0));
+    const packs = db().packs.filter((pk) => pk.active !== false && matches(packText(pk), q)).sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0));
+    const row = (img, name, sub, price, attr, view, off) => '<li><button type="button" class="hres__go" ' + view + '><img src="' + esc(img) + '" alt=""><span><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></span></button><em>' + money(price) + '</em><button type="button" class="hres__add" ' + attr + (off ? ' disabled' : '') + ' aria-label="Agregar ' + esc(name) + ' al carrito">' + (off ? 'Agotado' : 'Agregar') + '</button></li>';
+    box.innerHTML = !prods.length && !packs.length ? '<p>No encontramos “' + esc(q) + '”. Prueba con otra palabra: creatina, whey, ganador…</p>'
+      : (prods.length ? '<h4>Productos <small>' + prods.length + '</small></h4><ul>' + prods.slice(0, 5).map((p) => row(p.thumb || p.img, p.name, (p.brand ? p.brand + ' · ' : '') + p.detail, M.unitPrice(p), 'data-add="' + esc(p.id) + '"', 'data-view="' + esc(p.id) + '"', M.availOf(p, S.sede) <= 0)).join('') + '</ul>' : '') +
+        (packs.length ? '<h4>Promos y combos <small>' + packs.length + '</small></h4><ul>' + packs.slice(0, 3).map((pk) => { const p0 = M.product(pk.items[0]) || {}, big = pk.image || pk.sheet; return row(p0.thumb || p0.img || '', pk.name, pk.gift ? 'Regalo: ' + pk.gift : pk.tagline || '', pk.price, 'data-addpack="' + esc(pk.id) + '"', big ? (pk.image ? 'data-flyer="' + esc(pk.id) + '"' : 'data-nfsheet="' + esc(big) + '"') : 'data-addpack="' + esc(pk.id) + '"', M.packStock(pk, S.sede) <= 0); }).join('') + '</ul>' : '') +
+        (prods.length > 5 ? '<button type="submit" class="hres__all">Ver los ' + prods.length + ' productos</button>' : '');
+    box.hidden = false;
+  }
+
   function filtered() {
-    const q = S.q.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     let list = activeProducts().filter((p) => S.cat === 'all' || p.cat === S.cat);
-    if (q) {
-      const catName = (id) => (M.CATS.find((c) => c.id === id) || {}).name || '';
-      list = list.filter((p) => (p.name + ' ' + p.brand + ' ' + p.detail + ' ' + catName(p.cat)).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
-    }
+    if (S.q.trim()) list = list.filter((p) => matches(productText(p), S.q));
     const u = M.unitPrice;
     const inStock = (p) => (M.availOf(p, S.sede) > 0 ? 0 : 1);
     if (S.sort === 'asc') list.sort((a, b) => u(a) - u(b));
@@ -142,7 +160,7 @@
 
   // ---------- packs y regalos ----------
   function renderPacks() {
-    const all = db().packs.filter((p) => p.active && !p.group);   // los combos de Navidad Fitness van en su propia sección
+    const all = db().packs.filter((p) => p.active && !p.group);   // los combos de Verano Fitness van en su propia sección
     const featured = all.filter((p) => p.featured);
     const packs = all.filter((p) => !p.featured);
     $('#promoBento').hidden = !featured.length; $('#packsSub').hidden = !featured.length || !packs.length;
@@ -187,6 +205,8 @@
     const st = db().settings;
     const rules = [];
     if (st.giftThreshold > 0 && st.thresholdGift) rules.push(['🎁', 'Compra +' + money(st.giftThreshold), 'y llévate ' + st.thresholdGift + ' gratis.']);
+    const sm = M.smartCfg();
+    if (sm) rules.push(['−', 'Arma tu propio combo', 'Agrega productos sueltos: si forman una promo pagas el precio de la promo, y si no, desde ' + money(sm.min) + ' te descontamos ' + money(sm.off) + '.']);
     if (st.packAddon) rules.unshift(['＋', 'Agrega S/ 10', st.packAddon.replace(/^Agregando S\/ ?10 a tu compra /i, '').replace(/^./, (c) => c.toUpperCase())]);
     rules.push(['★', 'Regalos por producto', 'Los productos con la etiqueta “+ Regalo” incluyen un obsequio.']);
     rules.push(['⟳', 'Ruleta en cada compra', 'Se activa cuando confirmamos tu pago: descuentos y regalos para el siguiente.']);
@@ -194,7 +214,7 @@
     observeReveal();
   }
 
-  // ---------- Navidad Fitness: combos con creatina ----------
+  // ---------- Verano Fitness: combos con creatina ----------
   const nfPacks = (g) => db().packs.filter((p) => p.active && p.group === g && p.items.every((id) => M.product(id) && M.product(id).active !== false));
   const nfFams = (list) => list.reduce((a, p) => (a.includes(p.fam) ? a : a.concat(p.fam)), []);
   const nfBtn = (pk, label) => { const st = M.packStock(pk, S.sede); return '<button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled>Agotado en ' + esc(sedeName(S.sede)) : '>' + label) + '</button>'; };
@@ -411,6 +431,22 @@
     return out;
   }
 
+  // descuento inteligente: qué ganó y qué le falta para ganar más
+  function smartBox(q) {
+    let h = '';
+    const won = q.smart || { off: 0 }, hint = M.smartHint(S.cart, S.sede);
+    if (won.off > 0) h += '<div class="boost boost--ok"><p>' + (won.matches.length ? '¡Armaste una promo! Te descontamos <b>' + money(won.off) + '</b> 🎉' : '¡Descuento ganado! <b>−' + money(won.off) + '</b> por juntar productos 🎉') + '</p></div>';
+    if (hint && hint.pack) {
+      const k = hint.pack;
+      h += '<div class="boost boost--add"><img src="' + esc(k.p.thumb || k.p.img) + '" alt=""><p>Agrega <b>' + esc(k.p.name + ' · ' + k.p.detail) + '</b> y se arma una promo: ahorras <b>' + money(k.save) + '</b>' + (k.gift ? ' y ganas regalo 🎁' : '') + '</p><button class="btn btn--gold btn--sm" data-add="' + esc(k.p.id) + '">Agregar</button></div>';
+    }
+    if (hint && hint.amount && (hint.amount.missing > 0 || hint.amount.units > 0)) {
+      const a = hint.amount;
+      h += '<div class="boost"><p>' + (a.missing > 0 ? 'Te faltan <b>' + money(a.missing) + '</b>' + (a.units > 0 ? ' y otro producto' : '') : 'Agrega <b>otro producto</b>') + ' para ganar <b>−' + money(a.off) + '</b> de descuento</p><div class="progress"><span style="width:' + a.pct + '%"></span></div></div>';
+    }
+    return h;
+  }
+
   function renderCart() {
     $('#cartCount').textContent = cartQty();
     const body = $('#cartBody'), foot = $('#cartFoot');
@@ -432,6 +468,7 @@
         (l.regular > l.unit ? '<span class="line__old">' + money(l.regular * l.qty) + '</span>' : '') +
         '<div class="qty"><button data-qty="' + i + '" data-d="-1" aria-label="Quitar uno">−</button><span>' + l.qty + '</span><button data-qty="' + i + '" data-d="1" aria-label="Agregar uno">+</button></div></div></div>';
     }).join('');
+    h += smartBox(q);
     if (st.giftThreshold > 0 && st.thresholdGift) {
       const pct = Math.min(100, q.subtotal / st.giftThreshold * 100);
       h += '<div class="boost"><p>' + (q.toThreshold > 0 ? 'Te faltan <b>' + money(q.toThreshold) + '</b> para llevarte <b>' + esc(st.thresholdGift) + '</b> gratis 🎁' : '¡Listo! Ganaste <b>' + esc(st.thresholdGift) + '</b> 🎉') + '</p><div class="progress"><span style="width:' + pct + '%"></span></div></div>';
@@ -783,6 +820,19 @@
 
   let qTimer;
   $('#q').addEventListener('input', (e) => { clearTimeout(qTimer); qTimer = setTimeout(() => { S.q = e.target.value; renderGrid(); }, 120); });
+  // buscador de la portada
+  let hTimer;
+  const goSearch = (q) => { S.q = q; S.cat = 'all'; $('#q').value = q; renderChips(); renderGrid(); $('#hres').hidden = true; $('#catalogo').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  $('#hq').addEventListener('input', () => { clearTimeout(hTimer); hTimer = setTimeout(renderHeroSearch, 100); });
+  $('#hq').addEventListener('focus', () => {
+    // en el celular el teclado tapa la mitad de la pantalla: sube el buscador para que se vean los resultados
+    if (innerWidth < 700) scrollTo({ top: scrollY + $('#hsearch').getBoundingClientRect().top - 84, behavior: 'smooth' });
+    if ($('#hq').value.trim().length > 1) renderHeroSearch();
+  });
+  $('#hsearch').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(hTimer); const q = $('#hq').value.trim(); $('#hq').blur(); if (q) goSearch(q); else { $('#hq').focus(); } });
+  $('#hsearch').addEventListener('click', (e) => { const b = e.target.closest('[data-hq]'); if (b) { $('#hq').value = b.dataset.hq; goSearch(b.dataset.hq); } });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#hsearch')) $('#hres').hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#hres').hidden = true; });
   $('#sort').addEventListener('change', (e) => { S.sort = e.target.value; renderGrid(); });
 
   document.addEventListener('change', (e) => {
