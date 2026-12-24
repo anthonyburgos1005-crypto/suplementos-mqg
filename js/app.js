@@ -107,7 +107,7 @@
     if (q.length < 2) { box.hidden = true; box.innerHTML = ''; return; }
     const first = plain(q), rank = (t) => (plain(t).startsWith(first) ? 0 : plain(t).includes(first) ? 1 : 2);
     const prods = activeProducts().filter((p) => matches(productText(p), q)).sort((a, b) => rank(a.name) - rank(b.name) || (b.top ? 1 : 0) - (a.top ? 1 : 0));
-    const packs = db().packs.filter((pk) => pk.active !== false && matches(packText(pk), q)).sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0));
+    const packs = db().packs.filter((pk) => M.packLive(pk) && matches(packText(pk), q)).sort((a, b) => (a.group ? 1 : 0) - (b.group ? 1 : 0));
     const row = (img, name, sub, price, attr, view, off) => '<li><button type="button" class="hres__go" ' + view + '><img src="' + esc(img) + '" alt=""><span><b>' + esc(name) + '</b><small>' + esc(sub) + '</small></span></button><em>' + money(price) + '</em><button type="button" class="hres__add" ' + attr + (off ? ' disabled' : '') + ' aria-label="Agregar ' + esc(name) + ' al carrito">' + (off ? 'Agotado' : 'Agregar') + '</button></li>';
     box.innerHTML = !prods.length && !packs.length ? '<p>No encontramos “' + esc(q) + '”. Prueba con otra palabra: creatina, whey, ganador…</p>'
       : (prods.length ? '<h4>Productos <small>' + prods.length + '</small></h4><ul>' + prods.slice(0, 5).map((p) => row(p.thumb || p.img, p.name, (p.brand ? p.brand + ' · ' : '') + p.detail, M.unitPrice(p), 'data-add="' + esc(p.id) + '"', 'data-view="' + esc(p.id) + '"', M.availOf(p, S.sede) <= 0)).join('') + '</ul>' : '') +
@@ -158,9 +158,13 @@
     observeReveal();
   }
 
+  // promo con fecha de fin: "Solo hasta el 31 de enero"
+  const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const untilTxt = (pk) => (pk.to ? '<span class="until">' + (pk.to === M.todayPE() ? 'Último día: hoy' : 'Solo hasta el ' + Number(pk.to.slice(8)) + ' de ' + MES[Number(pk.to.slice(5, 7)) - 1]) + '</span>' : '');
+
   // ---------- packs y regalos ----------
   function renderPacks() {
-    const all = db().packs.filter((p) => p.active && !p.group);   // los combos de Verano Fitness van en su propia sección
+    const all = db().packs.filter((p) => M.packLive(p) && !p.group);   // los combos de Verano Fitness van en su propia sección
     const featured = all.filter((p) => p.featured);
     const packs = all.filter((p) => !p.featured);
     $('#promoBento').hidden = !featured.length; $('#packsSub').hidden = !featured.length || !packs.length;
@@ -177,7 +181,7 @@
       return '<article class="promo promo--' + esc(pk.theme || 'gold') + (i === 0 ? ' promo--big' : '') + ' reveal">' +
         '<div class="promo__top"><span class="promo__badge">' + esc(pk.badge || 'Promo') + '</span>' + (pct > 0 ? '<span class="promo__pct">−' + pct + '%</span>' : '') + '</div>' +
         '<h3 class="promo__name">' + esc(pk.name) + '</h3>' +
-        '<p class="promo__tag">' + esc(pk.tagline || '') + '</p>' +
+        '<p class="promo__tag">' + esc(pk.tagline || '') + '</p>' + untilTxt(pk) +
         '<div class="promo__art" aria-hidden="true">' + items.slice(0, 3).map((p, k) => '<img loading="lazy" style="--k:' + k + '" src="' + esc(i === 0 ? p.img : p.thumb) + '" alt="">').join('') + '</div>' +
         '<ul class="promo__list">' + items.map((p) => '<li>' + esc(p.name) + '</li>').join('') + (pk.extras || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
         (pk.gift ? '<span class="promo__gift">🎁 ' + esc(pk.gift) + '</span>' : '') +
@@ -194,7 +198,7 @@
       return '<article class="pack reveal' + (pk.image ? ' pack--flyer' : '') + '">' +
         (pk.image ? '<button type="button" class="pack__flyer" data-flyer="' + esc(pk.id) + '" aria-label="Ver la promo en grande"><img loading="lazy" src="' + esc(pk.image) + '" alt="' + esc(pk.name) + '"></button>'
           : '<div class="pack__imgs">' + items.map((p) => '<img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '">').join('') + '</div>') +
-        '<div><h3>' + esc(pk.name) + '</h3><p class="pack__tag">' + esc(pk.tagline || '') + '</p></div>' +
+        '<div><h3>' + esc(pk.name) + '</h3><p class="pack__tag">' + esc(pk.tagline || '') + '</p>' + untilTxt(pk) + '</div>' +
         '<ul>' + items.map((p) => '<li>' + esc(p.name) + ' <span class="muted">· ' + esc(p.detail) + '</span></li>').join('') + (pk.extras || []).map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
         (pk.gift && !g1 ? '<span class="pack__gift">🎁 Regalo: ' + esc(pk.gift) + '</span>' : '') +
         '<div class="pack__foot"><div><div class="prices" style="padding:0"><span class="price">' + money(pk.price) + '</span><span class="price-old">' + money(reg) + '</span></div>' +
@@ -215,7 +219,7 @@
   }
 
   // ---------- Verano Fitness: combos con creatina ----------
-  const nfPacks = (g) => db().packs.filter((p) => p.active && p.group === g && p.items.every((id) => M.product(id) && M.product(id).active !== false));
+  const nfPacks = (g) => db().packs.filter((p) => M.packLive(p) && p.group === g && p.items.every((id) => M.product(id) && M.product(id).active !== false));
   const nfFams = (list) => list.reduce((a, p) => (a.includes(p.fam) ? a : a.concat(p.fam)), []);
   const nfBtn = (pk, label) => { const st = M.packStock(pk, S.sede); return '<button class="btn btn--gold btn--sm" data-addpack="' + esc(pk.id) + '"' + (st <= 0 ? ' disabled>Agotado en ' + esc(sedeName(S.sede)) : '>' + label) + '</button>'; };
   // nombre corto de la creatina de un combo 1/2: "Ultimate 120 g"
@@ -233,7 +237,7 @@
       return '<div class="nfx__c"><h4>Combo ' + tier + '</h4><p>Escoge tu creatina · shaker de regalo</p>' +
         '<div class="nfx__opts" role="radiogroup" aria-label="Creatina del combo ' + tier + '">' + opts.map((o) => { const c = M.product(o.items[1]); const out = M.packStock(o, S.sede) <= 0;
           return '<label class="' + (out ? 'is-out' : '') + '"><input type="radio" name="nf-' + esc(key) + '" value="' + esc(o.id) + '" data-nfopt="' + esc(key) + '"' + (o.id === pk.id ? ' checked' : '') + '><span><img loading="lazy" src="' + esc(c.thumb) + '" alt=""><b>' + esc(nfCrea(o)) + '</b><small>' + esc(c.brand) + (out ? ' · agotada' : '') + '</small></span></label>'; }).join('') + '</div>' +
-        '<div class="nfx__foot"><div>' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + '<b>' + money(pk.price) + '</b></div>' + nfBtn(pk, 'Lo quiero') + '</div></div>';
+        '<div class="nfx__foot"><div>' + (reg > pk.price ? '<s>' + money(reg) + '</s>' : '') + '<b>' + money(pk.price) + '</b>' + untilTxt(pk) + '</div>' + nfBtn(pk, 'Lo quiero') + '</div></div>';
     };
     const stp = M.availOf(p, S.sede);
     return '<article class="nfx reveal" data-nfrow="' + esc(base) + '"><div class="nfx__p"><img loading="lazy" src="' + esc(p.thumb) + '" alt="' + esc(p.name) + '"><div><small>' + esc(p.brand) + '</small><h3>' + esc(list[0].fam) + ' <span>' + esc(list[0].size || '') + '</span></h3><span class="nfx__d">' + esc(p.detail) + '</span>' +
@@ -450,6 +454,10 @@
   function renderCart() {
     $('#cartCount').textContent = cartQty();
     const body = $('#cartBody'), foot = $('#cartFoot');
+    if (M.status() === 'ready' || M.status() === 'local') {
+      const gone = S.cart.filter((c) => c.kind === 'pack' && !(M.pack(c.id) && M.packLive(M.pack(c.id))));
+      if (gone.length) { S.cart = S.cart.filter((c) => !gone.includes(c)); saveCart(); toast('Quitamos de tu carrito una promo que ya terminó'); }
+    }
     if (!S.cart.length) {
       body.innerHTML = '<div class="cart-empty"><b>Tu carrito está vacío</b>Agrega tus suplementos y aquí verás tus descuentos, regalos y ahorro total.</div>' +
         '<div class="recos"><h4>Lo más pedido</h4><div class="recos__row">' + recommendations().map(recoHTML).join('') + '</div></div>';

@@ -44,7 +44,7 @@
     } else {
       html += '<p class="fine">Las promos de proteína + quemador no están activas.</p>';
     }
-    const nf = M.db.packs.filter((pk) => pk.active && pk.group);
+    const nf = M.db.packs.filter((pk) => M.packLive(pk) && pk.group);
     const cx = nf.filter((pk) => pk.group === 'cx'), cg = nf.filter((pk) => pk.group === 'cg');
     const uniq = (a) => a.filter((x, i) => a.indexOf(x) === i);
     if (cx.length) {
@@ -67,7 +67,7 @@
             fams.map((f) => { const pk = cg.find((x) => x.fam === f && x.items[1] === c); return '<td class="n">' + (pk ? '<b>' + money(pk.price) + '</b>' : '—') + '</td>'; }).join('') + '</tr>'; }).join('') +
         '</tbody></table></section>';
     }
-    const packs = M.db.packs.filter((pk) => pk.active && !pk.group);
+    const packs = M.db.packs.filter((pk) => M.packLive(pk) && !pk.group);
     if (packs.length) html += '<section class="cat"><h2>Packs <em>· todo el año</em></h2><div class="packs">' + packs.map((pk) => {
       const items = pk.items.map(M.product).filter(Boolean), reg = M.packShown(pk);
       return '<article><div class="pk__im">' + items.slice(0, 3).map((p) => '<img src="' + esc(p.thumb) + '" alt="">').join('') + '</div><div><h3>' + esc(pk.name) + '</h3><ul>' + items.map((p) => '<li>' + esc(p.name + ' · ' + p.detail) + '</li>').join('') + '</ul>' +

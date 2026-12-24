@@ -41,9 +41,9 @@
   let cb = null;   // se lee al dibujar (en línea, después de cargar los datos)
   const prots = () => (cb && cb.active !== false ? (cb.proteins || []).map(M.product).filter((p) => p && p.active) : []);
   const burners = () => (cb ? (cb.burners || []).map((b) => Object.assign({}, b, { p: M.product(b.id) })).filter((b) => b.p && b.p.active) : []);
-  const packs = () => M.db.packs.filter((pk) => pk.active && !pk.group);
+  const packs = () => M.db.packs.filter((pk) => M.packLive(pk) && !pk.group);
   // flyers de los combos de Verano Fitness (packs con group), sin repetir y en orden
-  const sheets = () => M.db.packs.filter((pk) => pk.active && pk.group && pk.sheet).map((pk) => pk.sheet).filter((s, i, a) => a.indexOf(s) === i).sort();
+  const sheets = () => M.db.packs.filter((pk) => M.packLive(pk) && pk.group && pk.sheet).map((pk) => pk.sheet).filter((s, i, a) => a.indexOf(s) === i).sort();
 
   // ---------- portada ----------
   function cover() {

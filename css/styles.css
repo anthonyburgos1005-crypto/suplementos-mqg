@@ -793,3 +793,7 @@ main { overflow-x: clip; }
 }
 body:has(#hres:not([hidden])) .wa-float { display: none; }
 .sum div > :last-child { white-space: nowrap; }
+
+/* promo con fecha de fin */
+.until { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 99px; background: rgba(255, 77, 46, .16); color: #ff9a82; font: 700 12px var(--body); }
+.promo .until { background: rgba(0, 0, 0, .28); color: #fff; justify-self: start; }

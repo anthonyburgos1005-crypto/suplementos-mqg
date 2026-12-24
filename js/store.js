@@ -52,6 +52,7 @@
   let legacy = false;         // en línea: falta ejecutar 04_fidelidad.sql
   const listeners = [];
   const errListeners = [];
+  const mergeListeners = [];
   const emit = () => listeners.forEach((fn) => { try { fn(db); } catch (e) { console.error(e); } });
   const fail = (e) => { const m = errMsg(e); errListeners.forEach((fn) => fn(m)); return m; };
   function errMsg(e) {
@@ -99,6 +100,11 @@
   const has05 = () => !ONLINE || !!db.settings.v05;
   const has06 = () => !ONLINE || !!db.settings.v06;
   const has12 = () => !ONLINE || !!db.settings.v12;   // 12_descuentos_clientes.sql: descuento inteligente, reinicio de clientes
+  const has13 = () => !ONLINE || !!db.settings.v13;   // 13_fechas_promos.sql: promos con fecha de inicio y fin
+  // fechas de una promo (from / to, 'AAAA-MM-DD', las dos incluidas) con la hora de Perú
+  const todayPE = () => new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10);
+  const packWhen = (pk) => { const t = todayPE(); return pk.to && pk.to < t ? 'fin' : pk.from && pk.from > t ? 'pronto' : 'ok'; };
+  const packLive = (pk) => pk.active !== false && packWhen(pk) === 'ok';
   // precio de la promo: con round 9.90 va al precio terminado en 9.90 más cercano (438 − 30 = 408 → 409.90)
   function comboPrice(reg, off, cb) {
     const v = reg - (Number(off) || 0); let r;
@@ -218,7 +224,7 @@
   const SMART = { on: true, min: 180, off: 30, units: 2, simMin: 120, simOff: 20 };
   function smartCfg() { const c = Object.assign({}, SMART, db.settings.smart); return has12() && c.on !== false ? c : null; }
   const num = (v) => Number(v) || 0;
-  const activePacks = () => db.packs.filter((pk) => pk.active !== false && pk.items.length > 1);
+  const activePacks = () => db.packs.filter((pk) => packLive(pk) && pk.items.length > 1);
   const looseSum = (q) => Object.keys(q).reduce((s, id) => s + unitPrice(product(id)) * q[id], 0);
   function smartLevel(q, cfg) {
     const ids = Object.keys(q).filter((id) => q[id] > 0), units = ids.reduce((s, id) => s + q[id], 0), sum = looseSum(q);
@@ -572,6 +578,68 @@
     TABLES.forEach((t) => { snap[t] = {}; db[t].forEach((r) => { snap[t][r.id] = JSON.stringify(r); }); });
   }
 
+  // ---------- dos personas editando a la vez ----------
+  // Se compara lo que había al abrir (base), lo mío y lo que hay ahora en el servidor, y se juntan los dos cambios.
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const canon = (x) => JSON.stringify(x, (k, v) => (isObj(v) ? Object.keys(v).sort().reduce((o, j) => { o[j] = v[j]; return o; }, {}) : v));
+  const same = (a, b) => canon(a) === canon(b);
+  const byId = (a) => Array.isArray(a) && a.every((x) => isObj(x) && x.id != null);
+  function merge3(base, mine, theirs, hit, name) {
+    if (same(mine, base)) return theirs;
+    if (same(theirs, base) || same(mine, theirs)) return mine;
+    if (byId(mine) && byId(theirs) && byId(base) && (mine.length || theirs.length)) {
+      const m = (l) => new Map(l.map((x) => [x.id, x])), B = m(base), A = m(mine), T = m(theirs), out = new Map();
+      new Set([...A.keys(), ...T.keys()]).forEach((id) => {
+        const a = A.get(id), t = T.get(id), b = B.get(id);
+        if (a && t) out.set(id, merge3(b || {}, a, t, hit, a.name || a.label || name));
+        else if (!b) out.set(id, a || t);                                  // nuevo de uno de los dos
+        else if (a ? !same(a, b) : !same(t, b)) out.set(id, a || t);       // uno lo borró y el otro lo cambió: se queda
+      });
+      const ids = (l) => l.map((x) => x.id), moved = !same(ids(base).filter((i) => A.has(i)), ids(mine).filter((i) => B.has(i)));
+      const first = ids(moved ? mine : theirs), other = ids(moved ? theirs : mine), seq = first.filter((i) => out.has(i));
+      other.forEach((id, i) => { if (!out.has(id) || seq.includes(id)) return; let k = i - 1; while (k >= 0 && !seq.includes(other[k])) k--; seq.splice(k < 0 ? 0 : seq.indexOf(other[k]) + 1, 0, id); });
+      return seq.map((id) => out.get(id));
+    }
+    if (isObj(mine) && isObj(theirs)) {
+      const b = isObj(base) ? base : {}, out = {};
+      new Set([...Object.keys(theirs), ...Object.keys(mine)]).forEach((k) => { const v = merge3(b[k], mine[k], theirs[k], hit, name || mine.name || ''); if (v !== undefined) out[k] = v; });
+      return out;
+    }
+    hit.push(name || 'los ajustes'); return mine;                          // los dos cambiaron lo mismo: queda lo último guardado
+  }
+  // pasa los datos al objeto que el panel ya tiene abierto, sin reemplazarlo (el formulario abierto sigue apuntando al mismo)
+  function into(t, v) {
+    if (byId(t) && byId(v)) { const old = new Map(t.map((x) => [x.id, x])); t.splice(0, t.length, ...v.map((x) => (old.has(x.id) ? into(old.get(x.id), x) : clone(x)))); return t; }
+    if (isObj(t) && isObj(v)) { Object.keys(t).forEach((k) => { if (!(k in v) && k !== 'stock') delete t[k]; }); Object.keys(v).forEach((k) => { t[k] = into(t[k], v[k]); }); return t; }
+    return same(t, v) ? t : isObj(v) || Array.isArray(v) ? clone(v) : v;
+  }
+  async function pushCatalog(cat, chk) {
+    for (let i = 0; i < 6; i++) {
+      const cur = chk(await sb.from('catalog').select('data,updated_at').eq('id', 1).maybeSingle()).data;
+      if (!cur) { chk(await sb.from('catalog').upsert({ id: 1, data: JSON.parse(cat), updated_at: new Date().toISOString() })); snap.catalog = cat; return; }
+      const base = JSON.parse(snap.catalog), mine = JSON.parse(cat), hit = [];
+      // lo que la tienda completa sola al abrir (ajustes por defecto) no cuenta como cambio de otra persona
+      const theirs = Object.assign({}, cur.data, { settings: Object.assign({}, clone(D.settings), cur.data.settings) }); delete theirs.settings.adminPin;
+      if (!theirs.sedes) theirs.sedes = base.sedes;
+      const alone = same(theirs, base), data = alone ? mine : merge3(base, mine, theirs, hit, '');
+      const r = chk(await sb.from('catalog').update({ data, updated_at: new Date().toISOString() }).eq('id', 1).eq('updated_at', cur.updated_at).select('id'));
+      if (!r.data || !r.data.length) continue;                              // alguien guardó justo ahora: se lee otra vez y se junta
+      if (alone) { snap.catalog = cat; return; }
+      const now = JSON.parse(JSON.stringify(catalogData(db)));              // por si seguiste editando mientras se guardaba
+      const next = same(now, mine) ? data : merge3(mine, now, data, [], '');
+      into(db.products, next.products); into(db.packs, next.packs); into(db.sedes, next.sedes); into(db.prizes, next.prizes);
+      const pin = db.settings.adminPin; into(db.settings, next.settings); if (pin !== undefined) db.settings.adminPin = pin;
+      db.products.forEach((p) => { if (!p.stock) p.stock = {}; });
+      snap.catalog = JSON.stringify(data);
+      const names = hit.filter((x, j) => hit.indexOf(x) === j);
+      mergeListeners.forEach((fn) => fn(names));
+      emit();
+      if (!same(next, data)) queueSync();
+      return;
+    }
+    throw new Error('hay otra persona guardando. Inténtalo otra vez.');
+  }
+
   // enviar al servidor solo lo que cambió desde la última vez
   let syncing = Promise.resolve();
   function queueSync() { syncing = syncing.then(syncNow).catch(() => {}); return syncing; }
@@ -580,7 +648,7 @@
     const chk = (r) => { if (r.error) throw r.error; return r; };
     try {
       const cat = JSON.stringify(catalogData(db));
-      if (cat !== snap.catalog) { chk(await sb.from('catalog').upsert({ id: 1, data: JSON.parse(cat), updated_at: new Date().toISOString() })); snap.catalog = cat; }
+      if (cat !== snap.catalog) await pushCatalog(cat, chk);
       const sm = stockMap(db);
       const changed = Object.keys(sm).filter((k) => sm[k] !== snap.stock[k]).map((k) => { const [product_id, sede] = k.split('|'); return { product_id, sede, qty: sm[k] }; });
       if (changed.length) { chk(await sb.from('stock').upsert(changed)); changed.forEach((r) => { snap.stock[r.product_id + '|' + r.sede] = r.qty; }); }
@@ -829,10 +897,10 @@
     status: () => status,
     ready,
     CATS: D.CATS,
-    save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn),
+    save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn), onMerge: (fn) => mergeListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, has13, todayPE, packWhen, packLive, get needs13() { return ONLINE && admin && status === 'ready' && !!db.settings.v12 && !db.settings.v13; }, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
     product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, availOf, stockFree, has11, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,

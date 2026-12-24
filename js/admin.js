@@ -133,6 +133,7 @@
     const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs13 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 13_fechas_promos.sql (SQL Editor → Run) para poder poner fecha de inicio y fin a las promos. Luego recarga esta página.</div>' : '') +
       (M.needs12 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 12_descuentos_clientes.sql (SQL Editor → Run) para activar el descuento por juntar productos y el botón de reiniciar clientes. Luego recarga esta página.</div>' : '') +
       (M.needs11 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 11_stock_libre.sql (SQL Editor → Run) para vender sin control de stock hasta que cargues el stock real. Luego recarga esta página.</div>' : '') +
       (free ? '<div class="note"><b>Stock libre activado.</b> Todos los productos salen disponibles y los pedidos no descuentan stock. Cuando cargues el stock real, cámbialo en <b>Configuración → Control de stock</b>.</div>' : '') +
@@ -266,18 +267,21 @@
   // ================= PROMOS Y FLYERS =================
   // Packs: tarjetas con su flyer. Combos con creatina (packs con group): un flyer para todo el grupo y su lista debajo.
   const pv = { q: '', open: {} };
-  const packCard = (pk) => '<article class="pmo' + (pk.active ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '">' +
+  const dayTxt = (d) => Number(d.slice(8)) + ' ' + MESES[Number(d.slice(5, 7)) - 1].slice(0, 3);
+  const whenTxt = (pk) => { const w = M.packWhen(pk); return !pk.from && !pk.to ? '' : w === 'fin' ? 'Terminó el ' + dayTxt(pk.to) : w === 'pronto' ? 'Empieza el ' + dayTxt(pk.from) : pk.to ? 'Hasta el ' + dayTxt(pk.to) : 'Desde el ' + dayTxt(pk.from); };
+  const whenPill = (pk) => { const t = whenTxt(pk), w = M.packWhen(pk); return t ? '<em class="pill ' + (w === 'fin' ? 'pill--bad' : w === 'pronto' ? 'pill--blue' : 'pill--ok') + '">' + t + '</em>' : ''; };
+  const packCard = (pk) => '<article class="pmo' + (M.packLive(pk) ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '">' +
     '<div class="pmo__im">' + (pk.image ? '<img loading="lazy" src="' + esc(pk.image) + '" alt="">' : pk.items.slice(0, 3).map((id) => { const p = M.product(id); return p ? '<img loading="lazy" class="mini" src="' + esc(p.thumb) + '" alt="">' : ''; }).join('')) + (pk.active ? '' : '<span class="pill pill--bad">Oculta</span>') + '</div>' +
-    '<div class="pmo__tx"><b>' + esc(pk.name) + '</b><small>' + pk.items.map((id) => { const p = M.product(id); return p ? esc(p.name) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>'; }).join(' + ') + '</small></div>' +
+    '<div class="pmo__tx"><b>' + esc(pk.name) + '</b><small>' + pk.items.map((id) => { const p = M.product(id); return p ? esc(p.name) : '<span style="color:var(--hot)">' + esc(id) + ' (no existe)</span>'; }).join(' + ') + '</small>' + whenPill(pk) + '</div>' +
     '<label class="pmo__pr">Precio S/<input type="number" min="1" step="0.5" value="' + pk.price + '" data-pkprice aria-label="Precio de ' + esc(pk.name) + '"></label>' +
-    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-pkflyer hidden></label><button class="tbtn" data-editpack>Editar</button><button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn tbtn--danger" data-delpack>Eliminar</button></div></article>';
-  const packRow = (pk) => '<li class="pmr' + (pk.active ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '"><span><b>' + esc(pk.name.replace(/^Combo (?=[^12])/, '')) + '</b>' + (pk.active ? '' : ' <em class="pill pill--bad">Oculta</em>') + '</span>' +
+    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-pkflyer hidden></label><button class="tbtn" data-editpack>Editar</button><button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn" data-duppack>Duplicar</button><button class="tbtn pmo__wide" data-dates>' + (pk.from || pk.to ? 'Cambiar fechas' : 'Poner fechas') + '</button></div></article>';
+  const packRow = (pk) => '<li class="pmr' + (M.packLive(pk) ? '' : ' is-off') + '" data-pack="' + esc(pk.id) + '"><span><b>' + esc(pk.name.replace(/^Combo (?=[^12])/, '')) + '</b>' + (pk.active ? '' : ' <em class="pill pill--bad">Oculta</em>') + ' ' + whenPill(pk) + '</span>' +
     '<label class="pmo__pr">S/<input type="number" min="1" step="0.5" value="' + pk.price + '" data-pkprice aria-label="Precio de ' + esc(pk.name) + '"></label>' +
-    '<button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn" data-editpack>Editar</button><button class="tbtn tbtn--danger" data-delpack aria-label="Eliminar">✕</button></li>';
+    '<button class="tbtn" data-packtg>' + (pk.active ? 'Ocultar' : 'Mostrar') + '</button><button class="tbtn" data-editpack>Editar</button></li>';
   const sheetsOf = () => { const out = []; db().packs.filter((pk) => pk.group).forEach((pk) => { const k = pk.sheet || pk.group + pk.fam; let s = out.find((x) => x.k === k); if (!s) out.push(s = { k, img: pk.sheet || '', fam: pk.fam, group: pk.group, list: [] }); s.list.push(pk); }); return out; };
   const sheetCard = (s) => '<article class="pmo pmo--sheet" data-sheet="' + esc(s.k) + '"><div class="pmo__im">' + (s.img ? '<img loading="lazy" src="' + esc(s.img) + '" alt="">' : '') + '</div>' +
-    '<div class="pmo__tx"><b>' + esc(s.fam) + '</b><small>' + (s.group === 'cx' ? 'Combo 1 y Combo 2' : 'Combos con 3 regalos') + ' · ' + plural(s.list.filter((p) => p.active).length, 'combo') + ' en la tienda</small></div>' +
-    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-shflyer hidden></label></div>' +
+    '<div class="pmo__tx"><b>' + esc(s.fam) + '</b><small>' + (s.group === 'cx' ? 'Combo 1 y Combo 2' : 'Combos con 3 regalos') + ' · ' + plural(s.list.filter(M.packLive).length, 'combo') + ' en la tienda</small></div>' +
+    '<div class="pmo__bt"><label class="tbtn tbtn--gold">Cambiar flyer<input type="file" accept="image/*" data-shflyer hidden></label><button class="tbtn pmo__wide" data-dates>Poner fechas a todo el flyer</button></div>' +
     '<details data-open="' + esc(s.k) + '"' + (pv.open[s.k] ? ' open' : '') + '><summary>Precios y combos (' + s.list.length + ')</summary><ul class="pmrs">' + s.list.map(packRow).join('') + '</ul></details></article>';
   // promos que venían con la tienda y alguien eliminó: se pueden recuperar
   const lostPacks = () => ((window.MQG_DEFAULTS || {}).packs || []).filter((d) => !db().packs.some((p) => p.id === d.id) && d.items.every((id) => M.product(id)));
@@ -360,7 +364,8 @@
     if (t.matches('[data-packtg]')) { const pk = M.pack(pid()); pk.active = !pk.active; M.save(); views.packs(); toast(pk.active ? 'Ya se ve en la tienda ✓' : 'Oculta: ya no sale en la tienda'); }
     else if (t.matches('[data-editpack]')) editPack(pid());
     else if (t.matches('[data-newpack]')) editPack(null);
-    else if (t.matches('[data-delpack]')) delPack(pid());
+    else if (t.matches('[data-duppack]')) editPack(null, M.pack(pid()));
+    else if (t.matches('[data-dates]')) { const pc = t.closest('[data-pack]'); if (pc) datesModal([M.pack(pc.dataset.pack)], M.pack(pc.dataset.pack).name); else { const s = sheetsOf().find((x) => x.k === t.closest('[data-sheet]').dataset.sheet); datesModal(s.list, 'Combos ' + s.fam + ' (' + s.list.length + ')'); } }
     else if (t.matches('[data-backpack]')) {
       const def = window.MQG_DEFAULTS.packs, i = def.findIndex((d) => d.id === t.dataset.backpack), list = db().packs;
       // vuelve a su lugar: antes de la siguiente promo que todavía existe
@@ -370,6 +375,18 @@
       M.save(); views.packs(); toast('Promo recuperada ✓');
     }
   });
+  const dateFields = (pk) => '<div class="row2"><label>Empieza<input type="date" name="from" value="' + esc(pk.from || '') + '"' + (M.has13() ? '' : ' disabled') + '></label><label>Termina<input type="date" name="to" value="' + esc(pk.to || '') + '"' + (M.has13() ? '' : ' disabled') + '></label></div>' +
+    '<p class="fine">' + (M.has13() ? 'Vacío = sin fecha. El último día también cuenta, hasta la medianoche. Fuera de esas fechas la promo sale sola de la tienda.' : 'Para usar fechas falta ejecutar 13_fechas_promos.sql en Supabase.') + '</p>';
+  const readDates = (f) => { const a = f.from.value, b = f.to.value; if (a && b && a > b) { toast('La fecha de inicio debe ser antes que la de fin'); return null; } return { from: a, to: b }; };
+  const setDates = (pk, d) => { ['from', 'to'].forEach((k) => { if (d[k]) pk[k] = d[k]; else delete pk[k]; }); };
+  function datesModal(list, title) {
+    const one = list.every((p) => p.from === list[0].from && p.to === list[0].to) ? list[0] : {};
+    openModal('<h3>Fechas de la promo</h3><p>' + esc(title) + '</p><form class="form" id="dtf">' + dateFields(one) + '<div class="bar"><button class="btn btn--gold btn--sm"' + (M.has13() ? '' : ' disabled') + '>Guardar fechas</button><button type="button" class="tbtn" id="dtx"' + (M.has13() ? '' : ' disabled') + '>Quitar fechas</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>');
+    const ids = list.map((p) => p.id);
+    const put = (d) => { ids.map(M.pack).filter(Boolean).forEach((p) => setDates(p, d)); M.save(); closeModal(); views.packs(); };
+    $('#dtf').addEventListener('submit', (e) => { e.preventDefault(); const d = readDates(e.target); if (!d) return; put(d); const p = M.pack(ids[0]); toast(p && whenTxt(p) ? 'Guardado: ' + whenTxt(p).toLowerCase() + ' ✓' : 'Sin fechas ✓'); });
+    $('#dtx').addEventListener('click', () => { put({}); toast('Sin fechas ✓'); });
+  }
   function delPack(id) {
     const pk = M.pack(id);
     openModal('<h3>¿Eliminar esta promo?</h3><p><b>' + esc(pk.name) + '</b> · ' + money(pk.price) + '</p><p class="fine">Si solo quieres que no salga por un tiempo, usa “Ocultar”.</p><div class="bar"><button class="btn btn--gold btn--sm" id="dlhide">Solo ocultar</button><button class="tbtn tbtn--danger" id="dlok">Sí, eliminar</button><button class="tbtn" data-close>Cancelar</button></div>');
@@ -393,15 +410,17 @@
       } catch (er) { btn.firstChild.textContent = was; btn.classList.remove('is-busy'); t.value = ''; toast(er && er.message ? er.message : 'No se pudo leer la imagen'); }
     }
   });
-  function editPack(id) {
-    const pk = id ? M.pack(id) : { id: '', name: '', tagline: '', items: [], price: 0, gift: '', active: true };
+  // src: promo que se está duplicando (la copia no existe hasta que la publicas)
+  function editPack(id, src) {
+    let pk = id ? M.pack(id) : src ? Object.assign(JSON.parse(JSON.stringify(src)), { id: '', name: src.name + ' (copia)', active: true }) : { id: '', name: '', tagline: '', items: [], price: 0, gift: '', active: true };
     const opts = db().products.map((p) => '<option value="' + esc(p.id) + '">' + esc(p.name + ' · ' + p.detail + ' — ' + money(p.price)) + '</option>').join('');
-    openModal('<h3>' + (id ? 'Editar promo' : 'Agregar promo') + '</h3><form class="form" id="pkform">' +
+    openModal('<h3>' + (id ? 'Editar promo' : src ? 'Duplicar promo' : 'Agregar promo') + '</h3>' + (src ? '<p class="fine">Es una copia: cambia lo que quieras y publícala. La original no se toca.' + (pk.image ? ' El flyer también es el de la original.' : '') + '</p>' : '') + '<form class="form" id="pkform">' +
       (pk.group ? '' : '<label class="drop"><img id="pkimg" alt=""' + (pk.image ? ' src="' + esc(pk.image) + '"' : ' hidden') + '><span><b>1. Flyer</b><small id="pkimgt">' + (pk.image ? 'Toca para cambiarlo' : 'Toca para elegir la foto (opcional)') + '</small></span><input type="file" accept="image/*" id="pkimgf" hidden></label>') +
       '<label>' + (pk.group ? '' : '2. ') + 'Nombre<input name="name" required maxlength="90" placeholder="Ej. Pack Volumen" value="' + esc(pk.name) + '"></label>' +
       '<label>' + (pk.group ? '' : '3. ') + 'Productos que lleva<select id="pkadd"><option value="">+ Agregar un producto…</option>' + opts + '</select></label><div id="pkitems"></div>' +
       '<div class="row2"><label>' + (pk.group ? '' : '4. ') + 'Precio de la promo (S/)<input name="price" type="number" min="1" step="0.5" required value="' + (pk.price || '') + '"></label>' +
       '<label>' + (pk.group ? '' : '5. ') + 'Regalo (opcional)<input name="gift" value="' + esc(pk.gift || '') + '" placeholder="Ej. Shaker MQG"></label></div>' +
+      '<details class="fold"' + (pk.from || pk.to ? ' open' : '') + '><summary><b>Fechas</b><small>' + (whenTxt(pk) || 'sin fecha') + '</small></summary>' + dateFields(pk) + '</details>' +
       '<details class="fold"><summary><b>Más opciones</b><small>frase, precio normal, etiqueta y color</small></summary>' +
       '<label>Frase corta<input name="tagline" value="' + esc(pk.tagline || '') + '"></label>' +
       '<div class="row2"><label>Precio normal a mostrar (S/)<input name="regular" type="number" min="0" step="0.5" value="' + (pk.regular || '') + '" placeholder="Vacío = suma de los productos"></label>' +
@@ -410,7 +429,10 @@
       '<div class="row2"><label>Etiqueta<input name="badge" maxlength="20" value="' + esc(pk.badge || '') + '" placeholder="Ej. La más pedida"></label>' +
       '<label>Color<select name="theme">' + [['gold', 'Dorado'], ['hot', 'Rojo'], ['blue', 'Azul'], ['violet', 'Morado']].map((o) => '<option value="' + o[0] + '"' + ((pk.theme || 'gold') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></label></div>' +
       (pk.image && !pk.group ? '<label class="check"><input type="checkbox" name="noimg"> <span>Quitar el flyer y mostrar las fotos de los productos</span></label>' : '') + '</details>' +
-      '<div class="bar"><button class="btn btn--gold btn--sm">' + (id ? 'Guardar cambios' : 'Publicar promo') + '</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>');
+      '<div class="bar"><button class="btn btn--gold btn--sm">' + (id ? 'Guardar cambios' : 'Publicar promo') + '</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>' +
+      (id ? '<div class="bar pk-more">' + (pk.group ? '<button class="tbtn" id="pkdup">Duplicar</button>' : '') + '<button class="tbtn tbtn--danger" id="pkdel">Eliminar promo</button></div>' : ''));
+    if ($('#pkdup')) $('#pkdup').addEventListener('click', () => editPack(null, M.pack(id)));
+    if ($('#pkdel')) $('#pkdel').addEventListener('click', () => delPack(id));
     let items = pk.items.slice(), img = null;
     if ($('#pkimgf')) $('#pkimgf').addEventListener('change', async (e) => { const fl = e.target.files[0]; if (!fl) return; try { img = await fileToDataURL(fl, 1500); const im = $('#pkimg'); im.src = img; im.hidden = false; $('#pkimgt').textContent = 'Listo. Toca para cambiarlo'; } catch (er) { toast('No se pudo leer la imagen'); } });
     const draw = () => {
@@ -423,14 +445,17 @@
     $('#pkform').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target; if (f.dataset.busy) return;
       if (items.length < 2) { toast('Una promo necesita al menos 2 productos'); return; }
+      const dates = readDates(f); if (!dates) return;
       f.dataset.busy = '1';
       if (img) { try { img = await M.uploadImage(img, 'promo'); } catch (er) { delete f.dataset.busy; toast(er.message); return; } }
+      if (id) { pk = M.pack(id); if (!pk) { delete f.dataset.busy; toast('Otra persona eliminó esta promo'); return; } }
+      if (M.has13()) setDates(pk, dates);
       pk.regular = Math.max(0, Number(f.regular.value) || 0); if (!pk.regular) delete pk.regular;
       pk.extras = f.extras.value.split(',').map((s) => s.trim()).filter(Boolean); if (!pk.extras.length) delete pk.extras;
       if (img) pk.image = img; else if (f.noimg && f.noimg.checked) delete pk.image;
       pk.badge = f.badge.value.trim(); pk.theme = f.theme.value; pk.featured = f.featured.checked;
       pk.name = f.name.value.trim(); pk.tagline = f.tagline.value.trim(); pk.items = items; pk.price = Number(f.price.value) || 0; pk.gift = f.gift.value.trim();
-      if (!id) { pk.id = M.uid('pk-').toLowerCase(); db().packs.unshift(pk); }
+      if (!id) { pk.id = M.uid('pk-').toLowerCase(); const at = src ? db().packs.findIndex((x) => x.id === src.id) + 1 : 0; db().packs.splice(at, 0, pk); }
       M.save(); closeModal(); rerender(); toast(id ? 'Cambios guardados ✓' : 'Promo publicada ✓');
     });
   }
@@ -911,6 +936,8 @@ f.addEventListener('submit', async (ev) => {
     download('mqg-' + kind + '.csv', '﻿' + rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
   }
 
+  // otra persona guardó mientras tenías el panel abierto: se juntaron los dos cambios
+  M.onMerge((names) => { const t = $('#toast'); t.textContent = names.length ? 'Otra persona también cambió ' + names.slice(0, 2).join(' y ') + '. Quedó lo tuyo: revísalo.' : 'Otra persona también guardó cambios. Se juntaron con los tuyos ✓'; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 7000); });
   M.onChange(() => { if (!$('#app').hidden && $('#modal').hidden && !document.activeElement.closest('.cell-in, form')) rerender(); });
   if (!M.online && sessionStorage.getItem('mqg_admin') === '1') enter();
   if (M.online) {
