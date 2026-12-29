@@ -102,6 +102,7 @@
   const has12 = () => !ONLINE || !!db.settings.v12;   // 12_descuentos_clientes.sql: descuento inteligente, reinicio de clientes
   const has13 = () => !ONLINE || !!db.settings.v13;   // 13_fechas_promos.sql: promos con fecha de inicio y fin
   const has14 = () => !ONLINE || !!db.settings.v14;   // 14_ventas_premios.sql: venta en tienda con productos, DNI en la web y control de premios
+  const has15 = () => !ONLINE || !!db.settings.v15;   // 15_caja.sql: guarda cuándo se pagó cada pedido de la web
   // fechas de una promo (from / to, 'AAAA-MM-DD', las dos incluidas) con la hora de Perú
   const todayPE = () => new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10);
   const packWhen = (pk) => { const t = todayPE(); return pk.to && pk.to < t ? 'fin' : pk.from && pk.from > t ? 'pronto' : 'ok'; };
@@ -428,6 +429,8 @@
   function setOrderStatusLocal(o, status) {
     const was = o.status;
     o.status = status;
+    if (status === 'entregado' && was !== 'entregado') o.paidAt = new Date().toISOString();
+    else if (was === 'entregado' && status !== 'entregado' && status !== 'cancelado') delete o.paidAt;
     if (status === 'cancelado' && was !== 'cancelado') {
       if (!o.stockFree) o.items.forEach((it) => {
         const ids = it.items || (it.kind === 'pack' ? (pack(it.id) ? pack(it.id).items : []) : [it.id]);
@@ -452,6 +455,33 @@
     snap.orders[id] = JSON.stringify(o);
     if (status === 'cancelado') await adminLoad(true); else emit();
     return { notice };
+  }
+
+  // ---------- caja: lo que ya se cobró ----------
+  const dayPE = (iso) => new Date(new Date(iso).getTime() - 5 * 36e5).toISOString().slice(0, 10);
+  const paidAt = (o) => o.paidAt || o.date;                                   // el día en que entró la plata
+  const paidBy = (o) => o.createdBy || o.paidBy || o.updatedBy || '';         // quién cobró
+  // junta los pedidos por lo que diga key(o); orden: de mayor a menor monto
+  function sumBy(list, key) {
+    const m = new Map();
+    list.forEach((o) => { const k = key(o), g = m.get(k) || { k, n: 0, total: 0 }; g.n++; g.total = r2(g.total + o.total); m.set(k, g); });
+    return Array.from(m.values()).sort((a, b) => b.total - a.total || String(a.k).localeCompare(String(b.k)));
+  }
+  function soldItems(list) {
+    const m = new Map();
+    list.forEach((o) => o.items.forEach((it) => { const k = it.name + (it.detail && it.kind !== 'pack' ? ' · ' + it.detail : ''), g = m.get(k) || { k, n: 0, total: 0 }; g.n += it.qty; g.total = r2(g.total + (Number(it.unit) || 0) * it.qty); m.set(k, g); }));
+    return Array.from(m.values()).sort((a, b) => b.n - a.n || b.total - a.total);
+  }
+  // from / to: 'AAAA-MM-DD', los dos incluidos, con la hora de Perú
+  function cash(o) {
+    const mine = db.orders.filter((x) => canSede(x.sede) && (!o.sede || x.sede === o.sede)), list = mine.filter((x) => { if (x.status !== 'entregado') return false; const d = dayPE(paidAt(x)); return d >= o.from && d <= o.to; })
+      .sort((a, b) => new Date(paidAt(b)) - new Date(paidAt(a)));
+    const due = mine.filter((x) => x.status !== 'entregado' && x.status !== 'cancelado'), sum = (l, f) => r2(l.reduce((s, x) => s + (Number(f(x)) || 0), 0));
+    const days = []; for (let t = Date.parse(o.from); t <= Date.parse(o.to) && days.length < 400; t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
+    const byDay = sumBy(list, (x) => dayPE(paidAt(x)));
+    return { list, n: list.length, total: sum(list, (x) => x.total), delivery: sum(list, (x) => x.deliveryFee), efectivo: sum(list.filter((x) => /efectivo/i.test(x.payment || '')), (x) => x.total),
+      byPay: sumBy(list, (x) => x.payment || 'Sin anotar'), bySede: sumBy(list, (x) => x.sede), bySeller: sumBy(list, (x) => paidBy(x) || 'Sin registrar'), days: days.map((k) => byDay.find((g) => g.k === k) || { k, n: 0, total: 0 }),
+      due: due.length, dueTotal: sum(due, (x) => x.total) };
   }
 
   // ---------- ruleta ----------
@@ -967,7 +997,7 @@
     save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn), onMerge: (fn) => mergeListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, has13, has14, validKey, isDniKey, prizeText, rewardState, storeQuote, setReward, smartOf, get needs14() { return ONLINE && admin && status === 'ready' && !!db.settings.v13 && !db.settings.v14; }, todayPE, packWhen, packLive, get needs13() { return ONLINE && admin && status === 'ready' && !!db.settings.v12 && !db.settings.v13; }, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, has13, has14, has15, cash, sumBy, soldItems, dayPE, paidAt, paidBy, get needs15() { return ONLINE && admin && status === 'ready' && !!db.settings.v14 && !db.settings.v15; }, validKey, isDniKey, prizeText, rewardState, storeQuote, setReward, smartOf, get needs14() { return ONLINE && admin && status === 'ready' && !!db.settings.v13 && !db.settings.v14; }, todayPE, packWhen, packLive, get needs13() { return ONLINE && admin && status === 'ready' && !!db.settings.v12 && !db.settings.v13; }, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
     product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, availOf, stockFree, has11, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,

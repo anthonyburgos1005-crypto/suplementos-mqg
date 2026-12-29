@@ -33,8 +33,8 @@
   // en línea: correo y contraseña de Supabase · demo: PIN
   $$(M.online ? '[data-local]' : '[data-online]').forEach((el) => { el.hidden = true; });
   $$(M.online ? '[data-online] input' : '[data-local] input').forEach((el) => { el.required = true; });
-  // pestañas según el nivel: el vendedor solo ve Pedidos, Premios, Stock y Clientes
-  const STAFF_TABS = ['pedidos', 'premios', 'productos', 'clientes'];
+  // pestañas según el nivel: el vendedor solo ve Pedidos, Caja, Premios, Stock y Clientes
+  const STAFF_TABS = ['pedidos', 'caja', 'premios', 'productos', 'clientes'];
   const allowed = (t) => !!views[t] && (M.isOwner() || STAFF_TABS.includes(t));
   function enter() {
     $('#login').hidden = true; $('#app').hidden = false;
@@ -135,6 +135,7 @@
     const pend = d.rewards.filter((r) => M.rewardState(r) === 'espera').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs15 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 15_caja.sql (SQL Editor → Run) para que la Caja cuente cada pedido de la web el día en que se pagó. Luego recarga esta página.</div>' : '') +
       (M.needs14 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 14_ventas_premios.sql (SQL Editor → Run) para descontar stock en las ventas de tienda, aceptar el DNI en la web y que los vendedores vean los premios. Luego recarga esta página.</div>' : '') +
       (M.needs13 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 13_fechas_promos.sql (SQL Editor → Run) para poder poner fecha de inicio y fin a las promos. Luego recarga esta página.</div>' : '') +
       (M.needs12 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 12_descuentos_clientes.sql (SQL Editor → Run) para activar el descuento por juntar productos y el botón de reiniciar clientes. Luego recarga esta página.</div>' : '') +
@@ -543,7 +544,7 @@
     const many = SEDES.filter(M.canSede).length > 1, btn = (k, t) => '<button type="button" class="tbtn" data-prst="' + k + '">' + t + ' <i></i></button>';
     main().innerHTML = '<div class="ph"><div><h2>Premios</h2><p>Quién ganó en la ruleta, qué ganó y si ya se le entregó.</p></div>' +
       '<form class="bar" id="prf"><input name="q" type="search" placeholder="Buscar cliente, celular o código" value="' + esc(pr.q) + '">' + (many ? '<select name="sede"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (pr.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
-      (M.isOwner() ? '<button type="button" class="tbtn" data-csv="premios">Exportar CSV</button>' : '') + '</form></div>' +
+      (M.isOwner() ? '<button type="button" class="tbtn" data-xls="premios">Descargar Excel</button>' : '') + '</form></div>' +
       (M.online && !M.has14() && !M.isOwner() ? '<div class="note note--warn">Esta lista se activa cuando el dueño ejecute el archivo 14 en Supabase. Mientras tanto, busca al cliente en “Consultar cliente”.</div>' : '') +
       '<div class="tabs2">' + btn('espera', 'En espera') + btn('entregado', 'Entregados') + btn('todos', 'Todos') + '</div><div id="prBox"></div>';
     const f = $('#prf'); f.addEventListener('submit', (e) => e.preventDefault());
@@ -573,11 +574,62 @@
     main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + plural(db().orders.filter((o) => M.canSede(o.sede)).length, 'pedido') + ' en total. Cuando el cliente pague, márcalo como <b>pagado</b>: recién ahí gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
       '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + stOpts(of.status) + '</select>' +
       (SEDES.filter(M.canSede).length > 1 ? '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
-      '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-csv="orders">Exportar CSV</button>' : '') + '</div></div>' +
+      '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-xls="orders">Descargar Excel</button>' : '') + '</div></div>' +
       ordersTable(list, false);
     $('#ofs').addEventListener('change', (e) => { of.status = e.target.value; views.pedidos(); });
     if ($('#ofd')) $('#ofd').addEventListener('change', (e) => { of.sede = e.target.value; views.pedidos(); });
   };
+  // ================= CAJA =================
+  const cj = { per: 'hoy', day: '', sede: '', open: '', count: '', key: '' };
+  const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
+  const longDay = (iso) => Number(iso.slice(8)) + ' de ' + MESES[Number(iso.slice(5, 7)) - 1] + ' de ' + iso.slice(0, 4);
+  const shortDay = (iso) => iso.slice(8) + '/' + iso.slice(5, 7);
+  function cjRange() {
+    const t = M.todayPE(), r = { hoy: [t, t], ayer: [addDays(t, -1), addDays(t, -1)], semana: [addDays(t, -6), t], mes: [t.slice(0, 8) + '01', t], dia: [cj.day || t, cj.day || t] }[cj.per];
+    return { from: r[0], to: r[1], one: r[0] === r[1], text: r[0] === r[1] ? longDay(r[0]) : 'del ' + longDay(r[0]) + ' al ' + longDay(r[1]) };
+  }
+  // barras: una sola medida, un solo color; el monto va escrito al lado
+  function hbars(list, name) {
+    const max = Math.max.apply(null, list.map((g) => g.total).concat(1)), sum = list.reduce((s, g) => s + g.total, 0) || 1;
+    return list.length ? '<ul class="hb">' + list.map((g) => { const tip = plural(g.n, 'venta') + ' · ' + Math.round(g.total / sum * 100) + '% del total'; return '<li tabindex="0" data-tip="' + esc(tip) + '"><span>' + esc(name ? name(g.k) : g.k) + '</span><b>' + money(g.total) + '</b><i><u style="width:' + (g.total / max * 100).toFixed(1) + '%"></u></i></li>'; }).join('') + '</ul>' : '<p class="fine">Sin ventas.</p>';
+  }
+  function dayCols(days) {
+    const max = Math.max.apply(null, days.map((g) => g.total).concat(1)), top = days.findIndex((g) => g.total === max), step = Math.ceil(days.length / 8);
+    return '<div class="vb" role="img" aria-label="Cobrado por día">' + days.map((g, i) => '<div class="vb__c" tabindex="0" data-tip="' + esc(shortDay(g.k) + ': ' + money(g.total) + ' · ' + plural(g.n, 'venta')) + '"><div>' + (i === top && g.total ? '<b>' + money(g.total) + '</b>' : '') + '<u style="height:' + (g.total / max * 100).toFixed(1) + '%"></u></div><small>' + (i % step === 0 ? shortDay(g.k) : '&nbsp;') + '</small></div>').join('') + '</div>';
+  }
+  function cjCount(c, sede) {
+    const num = (v) => (String(v).trim() === '' || isNaN(Number(String(v).replace(',', '.'))) ? null : Number(String(v).replace(',', '.')));
+    const a = num(cj.open) || 0, b = num(cj.count), must = a + c.efectivo, el = $('#cjOut'); if (!el) return;
+    const diff = b == null ? null : Math.round((b - must) * 100) / 100, coe = c.byPay.find((g) => /contra entrega/i.test(g.k));
+    el.innerHTML = '<p>Debería haber <b>' + money(must) + '</b> en efectivo' + (a ? ' (' + money(a) + ' de inicio + ' + money(c.efectivo) + ' de ventas)' : '') + '.</p>' +
+      (diff == null ? '' : '<p><span class="pill ' + (diff === 0 ? 'pill--ok">Cuadra ✓' : diff < 0 ? 'pill--bad">Faltan ' + money(-diff) : 'pill--warn">Sobran ' + money(diff)) + '</span></p>') +
+      (coe ? '<p class="fine">Además hay ' + money(coe.total) + ' de “Contra entrega”. Si te lo pagaron en efectivo, súmalo.</p>' : '');
+  }
+  views.caja = function () {
+    const mine = SEDES.filter(M.canSede), own = M.isOwner(), r = cjRange(), sede = mine.length === 1 ? mine[0] : cj.sede, c = M.cash({ from: r.from, to: r.to, sede });
+    const key = r.from + r.to + sede; if (cj.key !== key) { cj.key = key; cj.open = ''; cj.count = ''; }
+    const pers = [['hoy', 'Hoy'], ['ayer', 'Ayer']].concat(own ? [['semana', 'Últimos 7 días'], ['mes', 'Este mes']] : []);
+    main().innerHTML = '<div class="ph"><div><h2>Caja</h2><p>Lo que ya se cobró ' + (r.one ? 'el ' : '') + esc(r.text) + (sede ? ' en ' + esc(sedeName(sede)) : '') + '.</p></div>' +
+      '<div class="bar">' + (mine.length > 1 ? '<select id="cjs" aria-label="Sede"><option value="">Ambas sedes</option>' + mine.map((k) => '<option value="' + k + '"' + (k === cj.sede ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
+      (own ? '<button class="tbtn tbtn--gold" data-xls="caja">Descargar Excel</button>' : '') + '</div></div>' +
+      '<div class="tabs2">' + pers.map(([k, l]) => '<button type="button" class="tbtn" data-cjp="' + k + '" aria-pressed="' + (cj.per === k) + '">' + l + '</button>').join('') + (own ? '<label class="cjday">Otro día <input type="date" id="cjd" max="' + M.todayPE() + '" value="' + (cj.per === 'dia' ? esc(cj.day) : '') + '"></label>' : '') + '</div>' +
+      (M.online && !M.has15() ? '<div class="note note--warn">' + (own ? 'Falta ejecutar el archivo 15_caja.sql en Supabase. ' : '') + 'Por ahora, los pedidos de la web se cuentan el día en que se hicieron, no el día en que se pagaron.</div>' : '') +
+      '<div class="kpis">' + kpi('Total cobrado', money(c.total), c.delivery ? 'incluye ' + money(c.delivery) + ' de delivery' : plural(c.n, 'venta')) + kpi('Ventas', c.n, c.n ? 'promedio ' + money(Math.round(c.total / c.n * 100) / 100) : 'todavía ninguna') + kpi('En efectivo', money(c.efectivo), 'lo demás fue por otros medios') +
+      kpi('Por cobrar', money(c.dueTotal), plural(c.due, 'pedido') + ' sin pagar, de cualquier día') + '</div>' +
+      (r.one ? '' : '<div class="panel"><h3>Por día</h3>' + dayCols(c.days) + '</div>') +
+      '<div class="grid2"><div class="panel"><h3>Por forma de pago</h3>' + hbars(c.byPay) + '</div>' +
+      (!sede ? '<div class="panel"><h3>Por sede</h3>' + hbars(c.bySede, sedeName) + '</div>' : '') +
+      (own ? '<div class="panel"><h3>Por vendedor</h3>' + hbars(c.bySeller) + '</div>' : '') +
+      (r.one ? '<div class="panel"><h3>Cuadrar el efectivo</h3>' + (!sede ? '<p class="fine">Elige una sede arriba: cada una tiene su propia caja.</p>' : '<form class="form" id="cjf"><div class="row2"><label>Con cuánto abriste (S/)<input name="open" inputmode="decimal" maxlength="9" value="' + esc(cj.open) + '" placeholder="0"></label><label>Cuánto contaste ahora (S/)<input name="count" inputmode="decimal" maxlength="9" value="' + esc(cj.count) + '"></label></div></form><div id="cjOut"></div><p class="fine">Es solo para contar: estos dos montos no se guardan.</p>') + '</div>' : '') + '</div>' +
+      '<h3 class="sub">Ventas cobradas</h3><div class="tbl-wrap"><table><thead><tr><th>' + (r.one ? 'Hora' : 'Fecha') + '</th><th>Cliente</th><th>Qué llevó</th><th>Pago</th><th>Sede</th>' + (own ? '<th>Vendedor</th>' : '') + '<th class="n">Total</th></tr></thead><tbody>' +
+      (c.list.length ? c.list.slice(0, 300).map((o) => { const at = M.paidAt(o); return '<tr><td>' + esc(r.one ? new Date(at).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' }) : fmtDate(at)) + '</td><td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.id) + ' · ' + (o.mode === 'tienda' ? 'en tienda' : 'por la web') + '</small></td><td>' + esc(o.items.map((i) => i.qty + '× ' + i.name + (i.detail && i.kind !== 'pack' ? ' ' + i.detail : '')).join(', ')) + '</td><td>' + esc(o.payment || 'Sin anotar') + '</td><td>' + esc(sedeName(o.sede)) + '</td>' + (own ? '<td><small class="muted">' + esc(M.paidBy(o) || 'Sin registrar') + '</small></td>' : '') + '<td class="n"><b>' + money(o.total) + '</b></td></tr>'; }).join('')
+        : '<tr><td colspan="7" class="empty-row">No hay ventas cobradas en estas fechas.</td></tr>') + '</tbody></table></div>' + (c.list.length > 300 ? '<p class="fine">Se muestran las 300 más recientes. En el Excel están todas.</p>' : '');
+    if ($('#cjs')) $('#cjs').addEventListener('change', (e) => { cj.sede = e.target.value; views.caja(); });
+    if ($('#cjd')) $('#cjd').addEventListener('change', (e) => { if (!/^20\d\d-\d\d-\d\d$/.test(e.target.value)) return; cj.per = 'dia'; cj.day = e.target.value; views.caja(); });
+    const fm = $('#cjf'); if (fm) { fm.addEventListener('submit', (e) => e.preventDefault()); fm.addEventListener('input', () => { cj.open = fm.open.value; cj.count = fm.count.value; cjCount(c, sede); }); cjCount(c, sede); }
+  };
+  document.addEventListener('click', (e) => { const t = e.target.closest('[data-cjp]'); if (t) { cj.per = t.dataset.cjp; views.caja(); } });
+
   // avisa si el nombre o la dirección de un pedido sin entregar ya existe con otro celular
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   function sameAs(o) {
@@ -852,7 +904,7 @@
     let list = M.customers();
     if (cq) list = list.filter((c) => (c.name + ' ' + c.phone + ' ' + (c.dni || '')).toLowerCase().includes(cq.toLowerCase()));
     main().innerHTML = '<div class="ph"><div><h2>Clientes y fidelización</h2><p>Tarjeta MQG: 5ta compra −' + st.loyalty5 + '%, 10ma compra −' + st.loyalty10 + '%. Suma un sello cada compra pagada desde ' + money(M.stampMin()) + '.</p></div>' +
-      '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre, celular o DNI" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-csv="clients">Exportar CSV</button></div></div>' +
+      '<div class="bar"><input id="cq" type="search" placeholder="Buscar nombre, celular o DNI" value="' + esc(cq) + '"><button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button><button class="tbtn" data-xls="clients">Descargar Excel</button></div></div>' +
       '<div class="grid2 grid2--top">' + lookupHTML() + todayHTML() + '</div><h3 class="sub">Todos los clientes</h3>' +
       '<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Sede</th><th class="n">Compras</th><th>Tarjeta</th><th>Próxima compra</th><th class="n">Total</th><th>Premios</th><th>Última</th><th></th></tr></thead><tbody>' +
       (list.length ? list.map((c) => {
@@ -937,7 +989,7 @@
     main().innerHTML = '<div class="ph"><div><h2>Sorteos</h2><p>Participantes registrados desde la web.</p></div>' +
       '<div class="bar"><select id="rm">' + months.map((m) => '<option' + (m === rmonth ? ' selected' : '') + '>' + m + '</option>').join('') + '</select>' +
       '<select id="rsede"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select>' +
-      '<button class="tbtn tbtn--gold" data-draw>🎲 Sortear ganador</button><button class="tbtn" data-csv="raffle">Exportar CSV</button></div></div>' +
+      '<button class="tbtn tbtn--gold" data-draw>🎲 Sortear ganador</button><button class="tbtn" data-xls="raffle">Descargar Excel</button></div></div>' +
       (lastWinner ? '<div class="winner"><span class="kicker">Ganador ' + esc(lastWinner.month) + '</span><b>' + esc(lastWinner.nombre + ' ' + lastWinner.apellido) + '</b><span>' + esc(lastWinner.phone) + ' · ' + esc(sedeName(lastWinner.sede)) + '</span></div>' : '') +
       '<div class="panel"><h3>Sorteo activo</h3><form class="form" id="rcfg"><div class="grid3">' +
       '<label>Mes activo<input name="month" type="month" value="' + esc(st.raffleMonth) + '"></label>' +
@@ -1046,21 +1098,98 @@
     else if (t.matches('[data-reset]')) {
       if (!confirm('Se borrarán pedidos, clientes, premios y participantes, y los productos volverán a sus precios iniciales. No se puede deshacer. ¿Continuar?')) return;
       M.reset(); toast('Datos restablecidos'); show('dash');
-    } else if (t.matches('[data-csv]')) exportCSV(t.dataset.csv);
+    } else if (t.matches('[data-xls]')) exportXLS(t.dataset.xls);
   });
 
-  // ---------- CSV ----------
-  function download(name, text, type) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  // ---------- descargas ----------
+  function download(name, data, type) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  function exportCSV(kind) {
-    const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    let rows = [];
-    if (kind === 'raffle') { rows.push(['Nombre', 'Apellido', 'Celular', 'Sede', 'Mes', 'Fecha']); db().raffle.filter((r) => r.month === rmonth).forEach((r) => rows.push([r.nombre, r.apellido, r.phone, sedeName(r.sede), r.month, r.date])); }
-    if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'DNI', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Descuentos', 'Total', 'Estado', 'Vendedor']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, o.customer.dni || '', sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name + (i.detail ? ' ' + i.detail : '')).join(' | '), o.gifts.join(' | '), o.discounts.map((d) => d.label).join(' | '), o.total, stl(o.status), o.createdBy || ''])); }
-    if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'DNI', 'Sede', 'Compras', 'Sellos', 'Total gastado', 'Última compra', 'Cumpleaños', 'Objetivo', 'Permiso WhatsApp', 'Notas']); M.customers().forEach((c) => rows.push([c.name, c.phone, c.dni || '', sedeName(c.sede), c.orders, c.stamps, c.spent, c.last, bdayText(c.profile.birthday), GOALS[c.profile.goal] || '', c.profile.consent ? 'Sí' : 'No', c.profile.notes || ''])); }
-    if (kind === 'premios') { rows.push(['Código', 'Cliente', 'Celular', 'Premio', 'Pedido', 'Sede', 'Ganó el', 'Estado', 'Entregado el', 'Entregado en', 'Entregado por']); premList().forEach((r) => rows.push([r.code, r.name, r.phone, M.prizeText(r.prize), r.orderId, sedeName(orderSede(r)), r.createdAt, { espera: 'En espera', pedido: 'En un pedido', entregado: 'Entregado', anulado: 'Anulado' }[M.rewardState(r)], r.redeemedAt || '', r.redeemedSede ? sedeName(r.redeemedSede) : r.redeemedOrder || '', r.redeemedBy || ''])); }
-    download('mqg-' + kind + '.csv', '﻿' + rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
+  const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+  const C = (v, s) => ({ v, s });
+  const telC = (p) => (/^9\d{8}$/.test(p || '') ? C(Number(p), 'tel') : C(p || '', 't')), dniC = (d) => (/^\d{8}$/.test(d || '') ? C(Number(d), 'dni') : C(d || '', 't')), dateC = (d, s) => (d ? C(new Date(d), s || 'd') : C('', 't'));
+  const XL = () => window.MQGExcel;
+  // hoja con una tabla: título, encabezado fijo, filtros y (si se pide) una fila de total
+  function tableSheet(name, title, sub, cols, rows, sumCol) {
+    const L = XL().col, out = [{ h: 30, c: [C(title, 'title')] }, { h: 20, c: [C(sub, 'sub')] }, { h: 8, c: [] }, { h: 24, c: cols.map((k) => C(k[0], k[2] || 'h')) }];
+    rows.forEach((r) => out.push({ h: Math.min(400, Math.max(20, 4 + 15 * Math.max.apply(null, r.map((x, k) => (x && typeof x.v === 'string' ? x.v.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / (cols[k][1] - 1))), 0) : 1))))), c: r }));
+    const end = 4 + rows.length;
+    if (sumCol != null && rows.length) out.push({ h: 24, c: cols.map((k, n) => (n === sumCol ? { v: rows.reduce((s, r) => s + r[n].v, 0), f: 'SUBTOTAL(109,' + L(n) + '5:' + L(n) + end + ')', s: 'tm' } : C(n === 0 ? 'Total' : '', 'tt'))) });
+    return { name, cols: cols.map((k) => k[1]), rows: out, freeze: 4, filter: rows.length ? 'A4:' + L(cols.length - 1) + end : '' };
+  }
+  // hoja de resumen: cifras arriba y, por cada bloque, su tabla a la izquierda y su gráfico a la derecha
+  function sumSheet(title, sub, kpis, blocks) {
+    const rows = [{ h: 30, c: [C(title, 'title')] }, { h: 20, c: [C(sub, 'sub')] }, { h: 8, c: [] }], merges = [], charts = [];
+    kpis.forEach(([l, v, s]) => { rows.push({ h: 26, c: [C(l, 'kl'), C(v, s || 'kv'), C('', 'kv')] }); merges.push('B' + rows.length + ':C' + rows.length); });
+    rows.push({ c: [] });
+    blocks.filter((b) => b.rows.length).forEach((b) => {
+      const start = rows.length, two = b.heads.length === 2, by = b.by || (two ? 'n' : 'total');
+      rows.push({ h: 24, c: [C(b.title, 'sec'), C('', 'sec'), C('', 'sec')] }, { h: 20, c: b.heads.map((h, k) => C(h, k ? 'hr' : 'h')) });
+      const a = rows.length + 1; b.rows.forEach((g) => rows.push({ h: 20, c: [C(g.k, 't'), C(g.n, 'n')].concat(two ? [] : [C(g.total, 'm')]) }));
+      const z = rows.length, L = by === 'n' ? 'B' : 'C';
+      if (!b.top) rows.push({ h: 22, c: [C('Total', 'tt'), { v: b.rows.reduce((s, g) => s + g.n, 0), f: 'SUM(B' + a + ':B' + z + ')', s: 'tn' }].concat(two ? [] : [{ v: b.rows.reduce((s, g) => s + g.total, 0), f: 'SUM(C' + a + ':C' + z + ')', s: 'tm' }]) });
+      const n = b.type === 'col' ? b.rows.length : Math.min(12, b.rows.length), h = Math.max(10, Math.min(18, n + 4));
+      charts.push({ title: b.chart, type: b.type || 'bar', cat: "'Resumen'!$A$" + a + ':$A$' + (a + n - 1), val: "'Resumen'!$" + L + '$' + a + ':$' + L + '$' + (a + n - 1), cats: b.rows.slice(0, n).map((g) => g.k), vals: b.rows.slice(0, n).map((g) => g[by]), fmt: by === 'n' ? 'int' : 'money', at: [4, start, 11, start + h] });
+      do rows.push({ h: 20, c: [] }); while (rows.length < start + h + 1);
+    });
+    return { name: 'Resumen', cols: [44, 13, 17, 3, 13, 13, 13, 13, 13, 13, 13], rows, merges, charts };
+  }
+  const MODO = { recojo: 'Recojo en tienda', delivery: 'Delivery', tienda: 'Compra en tienda' };
+  // lista de ventas: la caja usa la fecha de pago; pedidos, la fecha en que se hizo
+  function ordersSheet(name, title, sub, list, paid) {
+    const cols = [['Fecha y hora', 21], ['Cliente', 24], ['Celular', 14], ['DNI', 11], ['Sede', 12], ['Entrega', 18], ['Productos', 42], ['Regalos', 24], ['Descuentos', 34], ['Forma de pago', 15]].concat(paid ? [] : [['Estado', 13]], [['Total', 14, 'hr'], ['Atendió', 28], ['Nota', 22], ['N° de pedido', 14]]);
+    const rows = list.map((o) => [dateC(paid ? M.paidAt(o) : o.date), C(o.customer.name, 'b'), telC(o.customer.phone), dniC(o.customer.dni), C(sedeName(o.sede), 't'), C((MODO[o.mode] || cap(o.mode)) + (o.address ? '\n' + o.address : ''), 't'),
+      C(o.items.map((i) => i.qty + ' × ' + i.name + (i.detail && i.kind !== 'pack' ? ' (' + i.detail + ')' : '')).join('\n'), 't'), C((o.gifts || []).join('\n'), 't'), C((o.discounts || []).map((d) => d.label + (d.amount > 0 && !/S\/ ?[\d.,]+$/.test(d.label) ? ' (' + money(d.amount) + ')' : '')).join('\n'), 't'), C(o.payment || 'Sin anotar', 't')]
+      .concat(paid ? [] : [C(cap(stl(o.status)), o.status === 'entregado' ? 'ok' : o.status === 'cancelado' ? 'bad' : 'warn')], [C(o.total, 'mb'), C(M.paidBy(o), 't'), C(o.notes || '', 't'), C(o.id, 't')]));
+    return tableSheet(name, title, sub, cols, rows, paid ? 10 : null);
+  }
+  // por día; si son muchos días, por mes
+  function byTime(list, at) {
+    const days = M.sumBy(list, (o) => M.dayPE(at(o))).sort((a, b) => a.k.localeCompare(b.k)); if (!days.length) return { rows: [], word: 'día' };
+    if (Date.parse(days[days.length - 1].k) - Date.parse(days[0].k) <= 31 * 864e5) {
+      const all = []; for (let d = days[0].k; d <= days[days.length - 1].k; d = addDays(d, 1)) all.push(days.find((g) => g.k === d) || { k: d, n: 0, total: 0 });   // los días sin ventas también se ven
+      return { word: 'día', rows: all.map((g) => Object.assign({}, g, { k: shortDay(g.k) + '/' + g.k.slice(0, 4) })) };
+    }
+    return { word: 'mes', rows: M.sumBy(list, (o) => M.dayPE(at(o)).slice(0, 7)).sort((a, b) => a.k.localeCompare(b.k)).map((g) => Object.assign({}, g, { k: cap(MESES[Number(g.k.slice(5)) - 1]) + ' ' + g.k.slice(0, 4) })) };
+  }
+  function salesBlocks(list, at, many) {
+    const H = ['Ventas', 'Total'], tm = byTime(list, at), name = (rows, fn) => rows.map((g) => Object.assign({}, g, { k: fn(g.k) }));
+    return [{ title: 'Por forma de pago', heads: ['Forma de pago'].concat(H), rows: M.sumBy(list, (o) => o.payment || 'Sin anotar'), chart: 'Cobrado por forma de pago' }]
+      .concat(many ? [{ title: 'Por sede', heads: ['Sede'].concat(H), rows: name(M.sumBy(list, (o) => o.sede), sedeName), chart: 'Cobrado por sede' }] : [])
+      .concat([{ title: 'Por vendedor', heads: ['Vendedor'].concat(H), rows: M.sumBy(list, (o) => M.paidBy(o) || 'Sin registrar'), chart: 'Cobrado por vendedor' }])
+      .concat(tm.rows.length > 1 ? [{ title: 'Por ' + tm.word, heads: [cap(tm.word)].concat(H), rows: tm.rows, type: 'col', chart: 'Cobrado por ' + tm.word }] : [])
+      .concat([{ title: 'Productos más vendidos (precio sin descuentos)', heads: ['Producto', 'Unidades', 'Importe'], rows: M.soldItems(list).slice(0, 20), by: 'n', top: true, chart: 'Unidades vendidas' }]);
+  }
+  const countBy = (list, key) => { const m = {}; list.forEach((r) => { const k = key(r); m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map((k) => ({ k, n: m[k] })).sort((a, b) => b.n - a.n); };
+  function exportXLS(kind) {
+    const today = M.todayPE(), made = 'Descargado el ' + longDay(today); let sheets, file = kind;
+    if (kind === 'caja') {
+      const r = cjRange(), c = M.cash({ from: r.from, to: r.to, sede: cj.sede }), where = cj.sede ? sedeName(cj.sede) : 'Moquegua e Ilo', sub = cap(r.text) + ' · ' + where;
+      sheets = [sumSheet('Suplementos MQG · Caja', sub, [['Total cobrado', c.total, 'kvm'], ['Ventas', c.n], ['En efectivo', c.efectivo, 'kvm'], ['Pedidos por cobrar (de cualquier día)', c.dueTotal, 'kvm']], salesBlocks(c.list, M.paidAt, !cj.sede)), ordersSheet('Ventas', 'Ventas cobradas', sub, c.list, true)];
+      file = 'Caja-' + r.from + (r.one ? '' : '-al-' + r.to) + (cj.sede ? '-' + sedeName(cj.sede) : '');
+    } else if (kind === 'orders') {
+      const list = db().orders.filter((o) => M.canSede(o.sede) && (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede)), paid = list.filter((o) => o.status === 'entregado'), due = list.filter((o) => o.status !== 'entregado' && o.status !== 'cancelado'), sum = (l) => l.reduce((s, o) => s + o.total, 0);
+      const sub = (of.sede ? sedeName(of.sede) : 'Moquegua e Ilo') + (of.status ? ' · solo pedidos en estado ' + stl(of.status) : '') + ' · ' + made;
+      sheets = [sumSheet('Suplementos MQG · Pedidos', sub, [['Total cobrado', sum(paid), 'kvm'], ['Pedidos pagados', paid.length], ['Por cobrar', sum(due), 'kvm'], ['Pedidos por cobrar', due.length], ['Pedidos cancelados', list.length - paid.length - due.length]], salesBlocks(paid, M.paidAt, !of.sede)), ordersSheet('Pedidos', 'Todos los pedidos', sub, list, false)];
+      file = 'Pedidos-' + today;
+    } else if (kind === 'clients') {
+      const list = M.customers(), top = list.slice().sort((a, b) => b.spent - a.spent).slice(0, 10);
+      const cols = [['Nombre', 26], ['Celular', 14], ['DNI', 11], ['Sede', 13], ['Compras', 10, 'hr'], ['Sellos', 9, 'hr'], ['Total gastado', 15, 'hr'], ['Última compra', 21], ['Cumpleaños', 17], ['Objetivo', 16], ['Se le puede escribir', 18], ['Notas', 34]];
+      sheets = [sumSheet('Suplementos MQG · Clientes', made, [['Clientes', list.length], ['Total gastado', list.reduce((s, c) => s + c.spent, 0), 'kvm']], [{ title: 'Los 10 que más compran', heads: ['Cliente', 'Compras', 'Total'], rows: top.map((c) => ({ k: c.name, n: c.orders, total: c.spent })), top: true, chart: 'Total gastado por cliente' }, { title: 'Clientes por sede', heads: ['Sede', 'Clientes'], rows: countBy(list, (c) => sedeName(c.sede)), chart: 'Clientes por sede' }]),
+        tableSheet('Clientes', 'Todos los clientes', made + ' · datos personales: no compartir', cols, list.map((c) => [C(c.name, 'b'), telC(c.phone), dniC(c.dni), C(sedeName(c.sede), 't'), C(c.orders, 'n'), C(c.stamps, 'n'), C(c.spent, 'mb'), dateC(c.last), C(bdayText(c.profile.birthday), 't'), C(GOALS[c.profile.goal] || '', 't'), C(c.profile.consent ? 'Sí' : 'No', c.profile.consent ? 'ok' : 't'), C(c.profile.notes || '', 't')]))];
+      file = 'Clientes-' + today;
+    } else if (kind === 'premios') {
+      const list = premList(), ST = { espera: ['En espera', 'warn'], pedido: ['En un pedido', 'warn'], entregado: ['Entregado', 'ok'], anulado: ['Anulado', 'bad'] }, st = (r) => M.rewardState(r), n = (k) => list.filter((r) => st(r) === k).length, live = list.filter((r) => st(r) !== 'anulado');
+      const cols = [['Cliente', 26], ['Celular', 14], ['Premio', 26], ['Estado', 14], ['Ganó el', 21], ['Sede', 13], ['Entregado el', 21], ['Entregado en', 15], ['Entregado por', 30], ['Código del premio', 18], ['N° de pedido', 14]];
+      sheets = [sumSheet('Suplementos MQG · Premios de la ruleta', made, [['En espera', n('espera') + n('pedido')], ['Entregados', n('entregado')]], [{ title: 'Por entregar', heads: ['Premio', 'Cantidad'], rows: countBy(list.filter((r) => ['espera', 'pedido'].includes(st(r))), (r) => M.prizeText(r.prize)), chart: 'Premios por entregar' }, { title: 'Todos los que salieron', heads: ['Premio', 'Cantidad'], rows: countBy(live, (r) => M.prizeText(r.prize)), chart: 'Premios que salieron en la ruleta' }]),
+        tableSheet('Premios', 'Lista de premios', made, cols, list.map((r) => [C(r.name || 'Sin nombre', 'b'), telC(r.phone), C(M.prizeText(r.prize), 'b'), C(ST[st(r)][0], ST[st(r)][1]), dateC(r.createdAt), C(orderSede(r) ? sedeName(orderSede(r)) : '', 't'), dateC(st(r) === 'entregado' ? r.redeemedAt : ''), C(st(r) !== 'entregado' ? '' : r.redeemedSede ? sedeName(r.redeemedSede) : 'Con un pedido', 't'), C(st(r) === 'entregado' ? r.redeemedBy || '' : '', 't'), C(r.code, 't'), C(r.orderId || '', 't')]))];
+      file = 'Premios-' + today;
+    } else {
+      const list = db().raffle.filter((r) => r.month === rmonth), mes = cap(MESES[Number(rmonth.slice(5)) - 1]) + ' ' + rmonth.slice(0, 4);
+      sheets = [tableSheet('Participantes', 'Sorteo de ' + mes, plural(list.length, 'participante') + ' · ' + made, [['Nombre', 22], ['Apellido', 22], ['Celular', 14], ['Sede', 14], ['Se inscribió el', 21]], list.map((r) => [C(r.nombre, 'b'), C(r.apellido, 'b'), telC(r.phone), C(sedeName(r.sede), 't'), dateC(r.date)]))];
+      file = 'Sorteo-' + rmonth;
+    }
+    download('MQG-' + file + '.xlsx', XL().build(sheets)); toast('Excel descargado ✓');
   }
 
   // otra persona guardó mientras tenías el panel abierto: se juntaron los dos cambios
@@ -1072,7 +1201,7 @@
     if (M.recovery) showPw(); else M.adminResume().then((ok) => { if (ok && !M.recovery) enter(); });
     M.onRecovery(showPw);
     // traer pedidos nuevos cada minuto y al volver a la pestaña (si no estás editando)
-    const idle = () => ['dash', 'pedidos', 'premios', 'productos', 'clientes'].includes(tab) && !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
+    const idle = () => ['dash', 'pedidos', 'caja', 'premios', 'productos', 'clientes'].includes(tab) && !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
     const refresh = () => { if (M.isAdmin && idle() && document.visibilityState === 'visible') M.adminLoad(true).catch(() => {}); };
     setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);

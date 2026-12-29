@@ -260,3 +260,23 @@ input[type="date"] { color-scheme: dark; }
   .sale__list { max-height: 300px; }
   .prw__r { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
+
+/* ---------- caja: barras (una medida, un color) ---------- */
+.cjday { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+.cjday input { height: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--text); font-size: 13px; color-scheme: dark; }
+.hb { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.hb li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; position: relative; font-size: 14px; border-radius: 6px; }
+.hb li span { overflow-wrap: anywhere; }
+.hb li b { font-variant-numeric: tabular-nums; }
+.hb li i { grid-column: 1 / -1; height: 12px; background: rgba(255, 255, 255, .05); border-radius: 0 4px 4px 0; }
+.hb li u { display: block; height: 100%; min-width: 2px; background: var(--gold); border-radius: 0 4px 4px 0; }
+.vb { display: flex; align-items: stretch; gap: 2px; height: 210px; padding-top: 22px; }
+.vb__c { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.vb__c > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); min-height: 0; }
+.vb__c u { display: block; width: 78%; max-width: 24px; background: var(--gold); border-radius: 4px 4px 0 0; }
+.vb__c b { font-size: 12px; white-space: nowrap; margin-bottom: 4px; }
+.vb__c small { color: var(--dim); font-size: 11px; text-align: center; white-space: nowrap; margin-top: 6px; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; z-index: 5; right: 0; bottom: 100%; padding: 6px 10px; border-radius: 8px; background: #2a2a2f; color: var(--text); font: 600 12px var(--body); white-space: nowrap; pointer-events: none; }
+.vb__c[data-tip]:hover u, .hb li:hover u { filter: brightness(1.15); }
+.vb__c:nth-child(-n+8)[data-tip]:hover::after, .vb__c:nth-child(-n+8)[data-tip]:focus-visible::after { right: auto; left: 0; }
+#cjOut p { margin: 10px 0 0; }
