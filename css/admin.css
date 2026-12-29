@@ -201,3 +201,62 @@ td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .pmo__tx .pill { margin-top: 8px; }
 .pk-more { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 input[type="date"] { color-scheme: dark; }
+
+/* ---------- venta en tienda ---------- */
+.modal__box:has(#isf) { width: min(1020px, 100%); }
+.sale { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.sale section { display: grid; gap: 12px; min-width: 0; }
+.sale__h { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; }
+.form .sale__h select { width: auto; height: 40px; }
+.sale__h b { font-size: 16px; }
+.sale__f { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 8px; }
+.sale__list { display: flex; flex-direction: column; gap: 4px; max-height: 470px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; padding: 6px; }
+.srow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; border: 0; border-radius: 10px; background: transparent; padding: 6px 8px; color: var(--text); font: 500 14px/1.3 var(--body); min-height: 56px; flex: none; }
+.srow img, .srow > i { width: 44px; height: 44px; border-radius: 8px; object-fit: contain; background: #fff; display: grid; place-items: center; }
+.srow > i { background: var(--surface-2); font: 700 20px var(--body); }
+.srow:hover:not([disabled]), .srow:focus-visible { background: var(--surface-2); }
+.srow[disabled] { opacity: .5; cursor: not-allowed; }
+.srow b { display: block; font-weight: 700; }
+.srow small { display: block; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow__p { text-align: right; white-space: nowrap; }
+.srow__p .lo { color: var(--gold); }
+.srow__p .no { color: var(--hot); }
+.srow--new { border: 1px dashed var(--line); }
+.sline { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.sline span > b, .sline small { display: block; }
+.sline small { color: var(--muted); font-size: 12.5px; }
+.form.sale .sline input:not([type="radio"]):not([type="checkbox"]) { height: 40px; padding: 0 10px; }
+.form.sale .sline input.sline__m:not([type="radio"]):not([type="checkbox"]) { width: 92px; }
+.sline__p { white-space: nowrap; }
+.sale__e { margin: 0; padding: 18px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; }
+#isOpt { display: grid; gap: 8px; }
+#isOpt:empty, #isInfo:empty { display: none; }
+.lnk { border: 0; background: none; padding: 0; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* ---------- premios ---------- */
+.cnt { font: 700 12px var(--body); font-style: normal; background: var(--gold); color: #111; border-radius: 999px; padding: 2px 8px; margin-left: 8px; }
+.side__nav button[aria-current="page"] .cnt { background: #111; color: var(--gold); }
+.tabs2 { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.tabs2 .tbtn { height: 40px; padding: 0 16px; }
+.tabs2 .tbtn i { font-style: normal; opacity: .7; margin-left: 4px; }
+.tabs2 .tbtn[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #111; }
+.prw { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.prw__r { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(200px, 1.4fr) minmax(170px, 1.2fr) auto; gap: 16px; align-items: center; padding: 14px 18px; }
+.prw__r + .prw__r { border-top: 1px solid var(--line); }
+.prw__r b, .prw__r small { display: block; }
+.prw__r small { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.prw__p b { font-size: 16px; }
+.prw__p code { color: var(--muted); font-size: 12.5px; }
+.prw__s small { overflow-wrap: anywhere; }
+.prw__a { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.won { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.won small { display: block; color: var(--muted); }
+@media (max-width: 1100px) {
+  .prw__r { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .prw__a { justify-content: flex-start; }
+}
+@media (max-width: 760px) {
+  .sale { grid-template-columns: minmax(0, 1fr); }
+  .sale__list { max-height: 300px; }
+  .prw__r { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

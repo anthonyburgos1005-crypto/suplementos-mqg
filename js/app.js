@@ -68,6 +68,10 @@
     ['#igTop', '#igFoot', '#igRaffle'].forEach((s) => { $(s).href = M.igOf(S.sede); });
     $('#igTop').setAttribute('aria-label', 'Instagram de ' + sd[S.sede].name);
     $('#dniNote').hidden = !M.has05();
+    // la ruleta, la tarjeta y el carrito aceptan celular o DNI
+    const both = M.has14();
+    $$('[data-idlabel]').forEach((e) => { e.textContent = both ? e.dataset.idlabel : e.dataset.idold; });
+    ['#cardForm', '#spinForm'].forEach((s) => { $(s).phone.placeholder = both ? 'Celular o DNI' : '9XX XXX XXX'; });
     $('#heroFirst').textContent = '−' + st.firstPct + '%';
     $('#statProducts').textContent = activeProducts().length;
     $('#l5').textContent = st.loyalty5 + '%';
@@ -467,7 +471,7 @@
     const q = M.quote(S.cart, { sede: S.sede, phone: S.phone, mode: 'delivery' });
     const st = db().settings;
     let h = '';
-    h += '<label class="cart-phone"><span>📱</span><input id="cartPhone" inputmode="numeric" maxlength="12" placeholder="Tu celular para aplicar descuentos" value="' + esc(S.phoneDraft != null ? S.phoneDraft : S.phone) + '"></label>';
+    h += '<label class="cart-phone"><span>📱</span><input id="cartPhone" inputmode="numeric" maxlength="12" placeholder="' + (M.has14() ? 'Tu celular o DNI para tus descuentos' : 'Tu celular para aplicar descuentos') + '" value="' + esc(S.phoneDraft != null ? S.phoneDraft : S.phone) + '"></label>';
     h += q.lines.map((l, i) => {
       const warn = l.qty > l.stock ? '<div class="line__warn">Solo ' + l.stock + ' en ' + esc(sedeName(S.sede)) + '</div>' : '';
       return '<div class="line"><img src="' + esc(l.img) + '" alt="">' +
@@ -481,7 +485,7 @@
       const pct = Math.min(100, q.subtotal / st.giftThreshold * 100);
       h += '<div class="boost"><p>' + (q.toThreshold > 0 ? 'Te faltan <b>' + money(q.toThreshold) + '</b> para llevarte <b>' + esc(st.thresholdGift) + '</b> gratis 🎁' : '¡Listo! Ganaste <b>' + esc(st.thresholdGift) + '</b> 🎉') + '</p><div class="progress"><span style="width:' + pct + '%"></span></div></div>';
     }
-    if (!q.known) h += '<p class="fine">Ingresa tu celular: si es tu 1ra compra web tienes −' + st.firstPct + '%, y verás tus premios de ruleta y tarjeta MQG.</p>';
+    if (!q.known) h += '<p class="fine">Ingresa tu celular' + (M.has14() ? ' o DNI' : '') + ': si es tu 1ra compra web tienes −' + st.firstPct + '%, y verás tus premios de ruleta y tarjeta MQG.</p>';
     else if (q.isFirst) h += '<p class="fine" style="color:var(--ok)">¡Bienvenido! Es tu 1ra compra web: −' + st.firstPct + '% aplicado.</p>';
     else h += '<p class="fine">Tienes ' + M.stamps(S.phone) + ' sello' + (M.stamps(S.phone) === 1 ? '' : 's') + ' en tu Tarjeta MQG.</p>';
     if (q.known && q.loyaltyMissing > 0) h += '<p class="fine" style="color:var(--gold)">Agrega ' + money(q.loyaltyMissing) + ' más para usar el descuento de tu Tarjeta MQG.</p>';
@@ -512,13 +516,13 @@
   function openCheckout() {
     const over = M.quote(S.cart, { sede: S.sede }).lines.find((l) => l.qty > l.stock);
     if (over) { toast('Ajusta las cantidades: ' + over.name + ' tiene ' + over.stock + ' en ' + sedeName(S.sede)); return; }
-    const last = ls.get('mqg_last', {});
+    const last = ls.get('mqg_last', {}), byDni = M.isDniKey(S.phone);   // en el carrito puso su DNI
     const pays = ['Yape', 'Plin', 'Efectivo', 'Tarjeta', 'Transferencia', 'Contra entrega'];
     openModal('<form class="form" id="coForm" autocomplete="on">' +
       '<h3>Tu pedido</h3><p>Completa tus datos: al confirmar se abre WhatsApp con el detalle de tu pedido listo para enviar.</p>' +
       '<div class="row2"><label>Nombre y apellido<input name="name" required maxlength="60" value="' + esc(last.name || '') + '" autocomplete="name"></label>' +
-      '<label>Celular<input name="phone" required inputmode="numeric" maxlength="12" value="' + esc(S.phone) + '" autocomplete="tel"></label></div>' +
-      (M.has05() ? '<label>DNI <small class="muted">· opcional: junta tus sellos de la Tarjeta MQG aunque cambies de celular</small><input name="dni" inputmode="numeric" maxlength="8" value="' + esc(last.dni || '') + '" placeholder="8 números"></label>' : '') +
+      '<label>Celular<input name="phone" required inputmode="numeric" maxlength="12" value="' + esc(byDni ? last.phone || '' : S.phone) + '" autocomplete="tel"></label></div>' +
+      (M.has05() ? '<label>DNI <small class="muted">· opcional: junta tus sellos de la Tarjeta MQG aunque cambies de celular</small><input name="dni" inputmode="numeric" maxlength="8" value="' + esc(byDni ? S.phone : last.dni || '') + '" placeholder="8 números"></label>' : '') +
       '<fieldset class="seg"><legend>Sede</legend>' + ['moquegua', 'ilo'].map((k) => '<label><input type="radio" name="sede" value="' + k + '"' + (k === S.sede ? ' checked' : '') + '><span>' + esc(sedeName(k)) + '</span></label>').join('') + '</fieldset>' +
       '<fieldset class="seg"><legend>Entrega</legend><label><input type="radio" name="mode" value="delivery" checked><span id="coDeliv">Delivery</span></label><label><input type="radio" name="mode" value="recojo"><span>Recojo en tienda</span></label></fieldset>' +
       '<label id="coAddr">Dirección de entrega<input name="address" maxlength="120" value="' + esc(last.address || '') + '" autocomplete="street-address" placeholder="Calle, número, referencia"></label>' +
@@ -532,9 +536,12 @@
       '<p class="form__msg err" id="coMsg" role="alert"></p>' +
       '<button class="btn btn--gold btn--block" type="submit" id="coSubmit">Confirmar y enviar por WhatsApp</button>' +
       '</form>', 'narrow');
-    const form = $('#coForm');
+    const form = $('#coForm'), asked = {};
     const upd = () => {
       const fd = new FormData(form);
+      // trae sus sellos y premios para que el total sea el mismo que se registra
+      const ph = M.normPhone(fd.get('phone')), dn = M.validDni(fd.get('dni')) ? M.normDni(fd.get('dni')) : '';
+      if (M.validPhone(ph) && !asked[ph + dn] && !M.customerLoaded(ph, dn)) { asked[ph + dn] = 1; M.loadCustomer(ph, dn).then(() => { if (form.isConnected) upd(); }); }
       const sede = fd.get('sede'), mode = fd.get('mode');
       $('#coAddr').hidden = mode !== 'delivery';
       const fee = Number(db().sedes[sede].deliveryFee) || 0;
@@ -579,7 +586,7 @@
       const waUrl = waLink(db().sedes[order.sede].whatsapp, orderText(order));
       if (waWin) waWin.location.href = waUrl;
       S.phone = M.normPhone(info.phone); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
-      ls.set('mqg_last', { name: info.name, address: info.address, dni: M.validDni(info.dni) ? M.normDni(info.dni) : (ls.get('mqg_last', {}).dni || '') }); ls.set('mqg_order', order.id);
+      ls.set('mqg_last', { name: info.name, phone: S.phone, address: info.address, dni: M.validDni(info.dni) ? M.normDni(info.dni) : (ls.get('mqg_last', {}).dni || '') }); ls.set('mqg_order', order.id);
       if (info.profile) ls.set('mqg_prof', true);
       if (info.sede !== S.sede) setSede(info.sede);
       S.cart = []; saveCart(); renderCart(); closeCart(); renderAll();
@@ -675,7 +682,7 @@
     if (!S.spin || S.spinning) return;
     S.spinning = true; $('#spinBtn').disabled = true;
     const msg = $('#spinMsg');
-    const res = await M.spin(S.spin.id, S.spin.customer.phone);
+    const res = await M.spin(S.spin.id, S.spinKey);
     if (!res.ok) { S.spinning = false; msg.className = 'form__msg err'; msg.textContent = res.msg; setSpinReady(null); return; }
     const prizes = db().prizes;
     const i = prizes.findIndex((z) => z.id === res.prize.id);
@@ -708,7 +715,7 @@
       msg.className = 'form__msg ok'; msg.textContent = 'Premio guardado para tu próxima compra.';
       const how = z.type === 'pct' ? z.value + '% de descuento' : z.type === 'amt' ? money(z.value) + ' de descuento' : z.type === 'ship' ? 'delivery gratis' : z.value + ' de regalo';
       openModal('<div class="prize"><p class="kicker">¡Ganaste!</p><div class="prize__big">' + esc(z.label) + '</div>' +
-        '<p style="color:var(--muted)">Tienes <b style="color:var(--text)">' + esc(how) + '</b> en tu siguiente compra con el celular ' + esc(res.reward.phone) + '. Se aplica solo en el carrito, una única vez.</p>' +
+        '<p style="color:var(--muted)">Tienes <b style="color:var(--text)">' + esc(how) + '</b> en tu siguiente compra con ' + (M.isDniKey(S.spinKey) ? 'tu DNI o ' : '') + 'el celular ' + esc(res.reward.phone) + '. Se aplica solo en el carrito, una única vez.</p>' +
         '<code>' + esc(res.reward.code) + '</code>' +
         '<div style="margin-top:20px"><a href="#tarjeta" class="btn btn--gold btn--block" data-close data-showcard="' + esc(res.reward.phone) + '">Ver mi Tarjeta MQG</a></div></div>', 'narrow');
       burst();
@@ -718,7 +725,7 @@
   // ---------- tarjeta ----------
   function renderCard(phone) {
     const ph = M.normPhone(phone);
-    const known = M.validPhone(ph);
+    const known = M.validKey(ph);
     const n = known ? M.stamps(ph) : 0, road = known ? M.openStamps(ph) : 0;
     const inCycle = n % 10;
     const st = db().settings;
@@ -735,7 +742,7 @@
     $('#stamps').innerHTML = h;
     $('#cardBar').style.width = (done * 10) + '%';
     const name = known ? (M.ordersOf(ph)[0] ? M.ordersOf(ph)[0].customer.name : '') : '';
-    $('#cardOwner').textContent = known ? (name ? name + ' · ' : '') + ph : 'Ingresa tu celular para ver tu progreso';
+    $('#cardOwner').textContent = known ? (name ? name + ' · ' : '') + (M.isDniKey(ph) ? 'DNI ' : '') + ph : 'Ingresa tu celular' + (M.has14() ? ' o DNI' : '') + ' para ver tu progreso';
     let msg;
     const min = M.stampMin() > 0 ? ' desde ' + money(M.stampMin()) : '';
     if (!known) msg = 'Cada compra' + min + ' suma un sello cuando se confirma el pago. ¡La 5ta y la 10ma tienen premio!';
@@ -868,32 +875,38 @@
   });
   document.addEventListener('input', (e) => {
     if (e.target.id === 'cartPhone') {
+      S.phoneDraft = e.target.value; clearTimeout(S.keyT);
       const v = M.normPhone(e.target.value);
-      S.phoneDraft = e.target.value;
-      const next = M.validPhone(v) ? v : '';
+      // 8 números pueden ser un DNI o un celular a medio escribir: se espera un momento
+      if (M.isDniKey(v) && M.has14()) { S.keyT = setTimeout(() => setKey(v), 900); if (S.phone && S.phone !== v) setKey(''); return; }
+      setKey(M.validPhone(v) ? v : '');
+    }
+  });
+  function setKey(next) {
       if (next !== S.phone) {
         S.phone = next; ls.set('mqg_phone', next);
         if (next) M.loadCustomer(next);
-        const pos = e.target.selectionStart; renderCart();
-        const inp = $('#cartPhone'); if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (er) {} }
+        const el = $('#cartPhone'), on = el && document.activeElement === el, pos = el ? el.selectionStart : 0; renderCart();
+        const inp = $('#cartPhone'); if (inp && on) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (er) {} }
         renderCard(S.phone);
       }
-    }
-  });
+  }
 
   $('#spinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target; const msg = $('#spinMsg');
     msg.className = 'form__msg'; msg.textContent = 'Verificando…';
+    if (!M.validKey(f.phone.value)) { msg.className = 'form__msg err'; msg.textContent = 'Escribe tu celular de 9 dígitos' + (M.has14() ? ' o tu DNI de 8.' : '.'); setSpinReady(null); return; }
     const chk = await M.spinCheck(f.order.value, f.phone.value);
     if (!chk.ok) { msg.className = 'form__msg err'; msg.textContent = chk.msg; setSpinReady(null); return; }
+    S.spinKey = M.normPhone(f.phone.value);
     setSpinReady(chk.order);
   });
 
   $('#cardForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = e.target.phone.value;
-    if (!M.validPhone(v)) { toast('Escribe un celular válido de 9 dígitos'); return; }
+    if (!M.validKey(v)) { toast('Escribe un celular de 9 dígitos' + (M.has14() ? ' o un DNI de 8' : '')); return; }
     S.phone = M.normPhone(v); ls.set('mqg_phone', S.phone); S.phoneDraft = null;
     M.loadCustomer(S.phone);
     renderCard(S.phone); renderCart();

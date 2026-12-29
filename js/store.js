@@ -101,6 +101,7 @@
   const has06 = () => !ONLINE || !!db.settings.v06;
   const has12 = () => !ONLINE || !!db.settings.v12;   // 12_descuentos_clientes.sql: descuento inteligente, reinicio de clientes
   const has13 = () => !ONLINE || !!db.settings.v13;   // 13_fechas_promos.sql: promos con fecha de inicio y fin
+  const has14 = () => !ONLINE || !!db.settings.v14;   // 14_ventas_premios.sql: venta en tienda con productos, DNI en la web y control de premios
   // fechas de una promo (from / to, 'AAAA-MM-DD', las dos incluidas) con la hora de Perú
   const todayPE = () => new Date(Date.now() - 5 * 36e5).toISOString().slice(0, 10);
   const packWhen = (pk) => { const t = todayPE(); return pk.to && pk.to < t ? 'fin' : pk.from && pk.from > t ? 'pronto' : 'ok'; };
@@ -132,9 +133,14 @@
   // ---------- clientes y fidelización ----------
   const remoteCustomer = () => ONLINE && !admin;
   const dniOf = (phone) => normDni(profile(phone).dni);
+  // el cliente se identifica con su celular (9 dígitos) o con su DNI (8 dígitos)
+  const isDniKey = (v) => !validPhone(v) && validDni(v);
+  const validKey = (v) => validPhone(v) || (has14() && validDni(v));
+  const custKey = (phone, dni) => (isDniKey(phone) ? '|' + normDni(phone) : normPhone(phone) + '|' + (validDni(dni) ? normDni(dni) : ''));
+  const custOf = (phone, dni) => cust[custKey(phone, dni)] || cust[custKey(phone)];
   // celulares de la misma persona: el suyo y los que se usaron con su DNI
   function phonesOf(phone, dni) {
-    const ph = normPhone(phone), d = validDni(dni) ? normDni(dni) : dniOf(ph), set = new Set([ph]);
+    const ph = normPhone(phone), byDni = isDniKey(phone), d = byDni ? normDni(phone) : validDni(dni) ? normDni(dni) : dniOf(ph), set = new Set(byDni ? [] : [ph]);
     if (validDni(d)) {
       db.customers.forEach((c) => { if (normDni(c.dni) === d) set.add(c.phone); });
       db.orders.forEach((o) => { if (o.customer.dni === d) set.add(o.customer.phone); });
@@ -147,24 +153,24 @@
     return db.orders.filter((o) => set.has(o.customer.phone) && o.status !== 'cancelado');
   }
   function purchases(phone, dni) {
-    if (remoteCustomer()) { const c = cust[normPhone(phone)]; return c ? c.purchases : 0; }
+    if (remoteCustomer()) { const c = custOf(phone, dni); return c ? c.purchases : 0; }
     return ordersOf(phone, dni).length;
   }
   // ---- sellos: pedidos ENTREGADOS que llegaron a la compra mínima (el pedido guarda "stamp")
   const isOpen = (o) => o.status !== 'cancelado' && o.status !== 'entregado';
   const stampMin = () => (remoteCustomer() && legacy ? 0 : Math.max(0, Number(db.settings.stampMin) || 0));
   function stamps(phone, dni) {
-    if (remoteCustomer()) { const c = cust[normPhone(phone)]; return c ? c.stamps : 0; }
+    if (remoteCustomer()) { const c = custOf(phone, dni); return c ? c.stamps : 0; }
     return ordersOf(phone, dni).filter((o) => o.status === 'entregado' && o.stamp !== false).length;
   }
   // sellos en camino: pedidos que sumarán uno al entregarse
   function openStamps(phone, dni) {
-    if (remoteCustomer()) { const c = cust[normPhone(phone)]; return c ? c.openStamps : 0; }
+    if (remoteCustomer()) { const c = custOf(phone, dni); return c ? c.openStamps : 0; }
     return ordersOf(phone, dni).filter((o) => isOpen(o) && o.stamp !== false).length;
   }
   // ¿ya hay un pedido en camino usando el descuento de la tarjeta?
   function loyaltyOpen(phone, dni) {
-    if (remoteCustomer()) { const c = cust[normPhone(phone)]; return !!(c && c.loyaltyOpen); }
+    if (remoteCustomer()) { const c = custOf(phone, dni); return !!(c && c.loyaltyOpen); }
     return ordersOf(phone, dni).some((o) => isOpen(o) && o.loyaltyPos);
   }
   // descuento que toca con n sellos ya ganados (ciclo de 10)
@@ -177,15 +183,16 @@
   const loyaltyFor = (phone, dni) => (loyaltyOpen(phone, dni) ? null : loyaltyAt(stamps(phone, dni)));
   const profile = (phone) => db.customers.find((c) => c.phone === normPhone(phone)) || {};
   // premios pendientes, el más antiguo primero (es el que se usa en la próxima compra)
-  function pendingRewards(phone) {
-    const ph = normPhone(phone);
-    if (remoteCustomer()) { const c = cust[ph]; return c ? c.rewards : []; }
-    return db.rewards.filter((r) => r.phone === ph && r.status === 'pendiente').slice().reverse();
+  function pendingRewards(phone, dni) {
+    if (remoteCustomer()) { const c = custOf(phone, dni); return c ? c.rewards : []; }
+    const set = phonesOf(phone, dni);
+    return db.rewards.filter((r) => set.has(r.phone) && r.status === 'pendiente').slice().reverse();
   }
   // todos los premios visibles del cliente (en la tienda en línea solo llegan los pendientes)
   function rewardsOf(phone) {
     if (remoteCustomer()) return pendingRewards(phone);
-    return db.rewards.filter((r) => r.phone === normPhone(phone) && r.status !== 'anulado');
+    const set = phonesOf(phone);
+    return db.rewards.filter((r) => set.has(r.phone) && r.status !== 'anulado');
   }
   function customers() {
     const map = {};
@@ -202,17 +209,18 @@
     }).sort((a, b) => b.last.localeCompare(a.last));
   }
   // en línea: trae del servidor las compras y premios de un celular
-  async function loadCustomer(phone) {
+  async function loadCustomer(phone, dni) {
     const ph = normPhone(phone);
-    if (!remoteCustomer() || !validPhone(ph) || !sb) return null;
-    const { data, error } = await sb.rpc('get_customer', { p_phone: ph });
+    if (!remoteCustomer() || !validKey(ph) || !sb) return null;
+    const k = custKey(ph, has14() ? dni : '');
+    const { data, error } = await sb.rpc('get_customer', has14() ? { p_phone: ph, p_dni: validDni(dni) ? normDni(dni) : null } : { p_phone: ph });
     if (error) { fail(error); return null; }
     legacy = data.stamps === undefined;      // la base todavía no tiene 04_fidelidad.sql: reglas anteriores
-    cust[ph] = { purchases: data.purchases || 0, stamps: legacy ? data.purchases || 0 : data.stamps, openStamps: data.openStamps || 0, loyaltyOpen: !!data.loyaltyOpen, rewards: data.rewards || [], at: Date.now() };
+    cust[k] = { purchases: data.purchases || 0, stamps: legacy ? data.purchases || 0 : data.stamps, openStamps: data.openStamps || 0, loyaltyOpen: !!data.loyaltyOpen, rewards: data.rewards || [], at: Date.now() };
     emit();
-    return cust[ph];
+    return cust[k];
   }
-  const customerLoaded = (phone) => !remoteCustomer() || !!cust[normPhone(phone)];
+  const customerLoaded = (phone, dni) => !remoteCustomer() || !!cust[custKey(phone, has14() ? dni : '')];
 
   // ---------- descuento inteligente (productos agregados uno por uno) ----------
   // Las promos son la base. Se comparan dos caminos y se queda el que más le conviene al cliente:
@@ -293,7 +301,7 @@
     opts = opts || {};
     const sede = opts.sede || 'moquegua';
     const phone = normPhone(opts.phone);
-    const known = validPhone(phone);
+    const known = validPhone(phone) || isDniKey(phone);
     const dni = validDni(opts.dni) ? normDni(opts.dni) : '';
     const lines = [];
     let regular = 0, subtotal = 0, prodSub = 0;
@@ -321,7 +329,7 @@
 
     const discounts = [];
     const isFirst = known && purchases(phone, dni) === 0;
-    const smart = smartOf(cart, isFirst ? db.settings.firstPct : 0);
+    const smart = opts.noSmart ? { off: 0, matches: [], level: 0 } : smartOf(cart, isFirst ? db.settings.firstPct : 0);
     smart.matches.forEach((m) => {
       discounts.push({ label: 'Armaste: ' + m.name, amount: m.save });
       if (m.gift) gifts.push({ label: m.gift, from: m.name });
@@ -343,7 +351,7 @@
 
     let reward = null, freeShip = false;
     if (known && subtotal > 0) {
-      reward = pendingRewards(phone)[0] || null;
+      reward = pendingRewards(phone, has14() ? dni : '')[0] || null;
       if (reward) {
         const z = reward.prize;
         if (z.type === 'pct') discounts.push({ label: 'Premio ruleta −' + z.value + '%', amount: subtotal * z.value / 100 });
@@ -353,7 +361,7 @@
       }
     }
 
-    const thresholdGift = db.settings.giftThreshold > 0 && subtotal >= db.settings.giftThreshold;
+    const thresholdGift = !opts.store && db.settings.giftThreshold > 0 && subtotal >= db.settings.giftThreshold;
     if (thresholdGift && db.settings.thresholdGift) gifts.push({ label: db.settings.thresholdGift, from: 'Compra mayor a ' + money(db.settings.giftThreshold) });
     const toThreshold = db.settings.giftThreshold > 0 ? Math.max(0, db.settings.giftThreshold - subtotal) : 0;
 
@@ -412,7 +420,7 @@
       p_info: { name: info.name, phone: info.phone, sede: info.sede, mode: info.mode, address: info.address || '', payment: info.payment, notes: info.notes || '', profile: info.profile || null, dni: info.dni || '' }
     });
     if (error) throw new Error(errMsg(error));
-    loadCustomer(info.phone);
+    loadCustomer(info.phone, info.dni);
     refreshStock();
     return data;
   }
@@ -450,7 +458,9 @@
   function spinCheckLocal(orderId, phone) {
     const o = db.orders.find((x) => x.id.toUpperCase() === String(orderId || '').trim().toUpperCase());
     if (!o) return { ok: false, msg: 'No encontramos ese código de pedido.' };
-    if (o.customer.phone !== normPhone(phone)) return { ok: false, msg: 'El celular no coincide con el pedido.' };
+    if (isDniKey(phone)) {
+      if (o.customer.dni !== normDni(phone) && dniOf(o.customer.phone) !== normDni(phone)) return { ok: false, msg: 'El DNI no coincide con el pedido. Prueba con el celular de la compra.' };
+    } else if (o.customer.phone !== normPhone(phone)) return { ok: false, msg: 'El celular no coincide con el pedido.' };
     if (o.status === 'cancelado') return { ok: false, msg: 'Ese pedido fue cancelado.' };
     if (o.status !== 'entregado') return { ok: false, wait: true, msg: 'Tu giro se activa cuando tu pedido esté pagado. Guarda tu código ' + o.id + ' y vuelve ese día.' };
     if (o.spinUsed) return { ok: false, msg: 'Este pedido ya usó su giro. ¡Te esperamos en tu próxima compra!' };
@@ -702,29 +712,78 @@
     await adminLoad();
   }
 
+  // ---------- premios de la ruleta: control de entrega ----------
+  const prizeText = (z) => (!z ? '' : z.type === 'gift' ? String(z.value || z.label) : z.type === 'pct' ? z.value + '% de descuento' : z.type === 'amt' ? money(Number(z.value) || 0) + ' de descuento' : z.type === 'ship' ? 'Delivery gratis' : String(z.label || ''));
+  // espera: nadie lo usó · pedido: va en un pedido que aún no se paga · entregado · anulado
+  function rewardState(r) {
+    if (r.status === 'pendiente') return 'espera';
+    if (r.status === 'anulado') return 'anulado';
+    if (!r.redeemedOrder || r.redeemedOrder === 'tienda') return 'entregado';
+    const o = db.orders.find((x) => x.id === r.redeemedOrder);
+    return o && o.status !== 'entregado' && o.status !== 'cancelado' ? 'pedido' : 'entregado';
+  }
+
   // ---------- trabajo de tienda (dueño y vendedor) ----------
+  const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  // cuenta de una venta en tienda. items: [{kind:'product'|'pack', id, qty} | {kind:'manual', name, price, qty}]
+  // o: { sede, smart (usar el descuento por juntar), card ({pos, pct, label}), reward }
+  function storeQuote(items, o) {
+    const manual = items.filter((x) => x.kind === 'manual'), cart = items.filter((x) => x.kind !== 'manual');
+    const q = quote(cart, { sede: o.sede, mode: 'recojo', store: true, noSmart: !o.smart });
+    const lines = q.lines.concat(manual.map((x) => ({ kind: 'manual', id: '', name: x.name, detail: '', qty: x.qty, unit: r2(x.price), regular: r2(x.price) })));
+    const more = manual.reduce((s, x) => s + r2(x.price) * x.qty, 0), subtotal = r2(q.subtotal + more), off = q.smart.off;
+    const discounts = q.discounts.map((d) => ({ label: d.label, amount: d.amount })), gifts = q.gifts.map((g) => g.label);
+    if (o.card && subtotal >= stampMin()) discounts.push({ label: 'Tarjeta MQG · ' + o.card.label + ' −' + o.card.pct + '%', amount: r2((subtotal - off) * o.card.pct / 100) });
+    if (o.reward && subtotal > 0) {
+      const z = o.reward.prize;
+      if (z.type === 'pct') discounts.push({ label: 'Premio ruleta −' + z.value + '%', amount: r2(subtotal * z.value / 100) });
+      else if (z.type === 'amt') discounts.push({ label: 'Premio ruleta −' + money(Number(z.value) || 0), amount: Math.min(Number(z.value) || 0, subtotal) });
+      else gifts.push(prizeText(z) + ' (premio ruleta)');
+    }
+    const disc = r2(Math.min(subtotal, discounts.reduce((s, d) => s + d.amount, 0)));
+    return { lines, regular: r2(q.regular + more), subtotal, discounts, gifts, disc, total: r2(subtotal - disc) };
+  }
   async function storeSale(p) {
     if (!canSede(p.sede)) throw new Error('No puedes registrar ventas en esa sede');
     if (String(p.dni || '').trim() && !validDni(p.dni)) throw new Error('El DNI debe tener 8 números');
+    const items = p.items || [], sq = storeQuote(items, p), total = r2(p.total);
+    const adj = r2(total - sq.total);
+    if (adj) sq.discounts.push({ label: 'Ajuste en tienda ' + (adj < 0 ? '−' : '+') + money(Math.abs(adj)), amount: -adj });
     if (!ONLINE) {
-      const total = Number(p.total) || 0, dniCard = validDni(p.dni) ? normDni(p.dni) : dniOf(p.phone);
-      const l = loyaltyFor(p.phone, dniCard), stamp = total >= Math.round(stampMin() * (l ? 100 - l.pct : 100)) / 100;
+      const dniCard = validDni(p.dni) ? normDni(p.dni) : dniOf(p.phone), free = stockFree();
+      const rw = p.reward ? db.rewards.find((r) => r.id === p.reward.id) : null;
+      if (p.reward && (!rw || rw.status !== 'pendiente' || !phonesOf(p.phone, dniCard).has(rw.phone))) throw new Error('Ese premio ya se entregó o no es de este cliente');
+      const need = {}; sq.lines.forEach((l) => { if (l.kind !== 'manual') itemIds(l).forEach((id) => { need[id] = (need[id] || 0) + l.qty; }); });
+      if (!free) Object.keys(need).forEach((id) => { if (stockOf(product(id), p.sede) < need[id]) throw new Error('Sin stock suficiente de ' + product(id).name + ' en ' + db.sedes[p.sede].name); });
       const order = {
         id: 'MQG-' + Math.random().toString(36).slice(2, 7).toUpperCase(), date: new Date().toISOString(), channel: 'tienda', source: 'tienda',
-        customer: Object.assign({ name: String(p.name).trim(), phone: normPhone(p.phone) }, dniCard ? { dni: dniCard } : {}), sede: p.sede, mode: 'tienda', address: '', payment: p.payment, notes: '',
-        items: [{ kind: 'manual', id: '', name: String(p.detail || '').trim() || 'Venta en tienda', qty: 1, unit: total, regular: total }], gifts: [], discounts: [],
-        regular: total, subtotal: total, disc: 0, deliveryFee: 0, total, savings: 0, status: 'entregado', spinUsed: false, rewardUsed: null, purchaseNumber: purchases(p.phone, dniCard) + 1, stamp
+        customer: Object.assign({ name: String(p.name).trim(), phone: normPhone(p.phone) }, dniCard ? { dni: dniCard } : {}), sede: p.sede, mode: 'tienda', address: '', payment: p.payment, notes: String(p.detail || '').trim(),
+        items: sq.lines.map((l) => Object.assign({ kind: l.kind, id: l.id, name: l.name, detail: l.detail || '', qty: l.qty, unit: l.unit, regular: l.regular }, l.kind === 'manual' ? {} : { items: itemIds(l).slice() })),
+        gifts: sq.gifts, discounts: sq.discounts, regular: sq.regular, subtotal: sq.subtotal, disc: r2(sq.subtotal - total), deliveryFee: 0, total, savings: r2(sq.regular - total),
+        status: 'entregado', spinUsed: false, rewardUsed: rw ? rw.id : null, purchaseNumber: purchases(p.phone, dniCard) + 1, stamp: r2(sq.subtotal + Math.min(0, adj)) >= stampMin()
       };
+      if (free) order.stockFree = true;
+      else Object.keys(need).forEach((id) => { product(id).stock[p.sede] = stockOf(product(id), p.sede) - need[id]; });
+      if (rw) Object.assign(rw, { status: 'canjeado', redeemedOrder: order.id, redeemedAt: order.date, redeemedSede: p.sede });
       if (validDni(p.dni) && !dniOf(p.phone)) putProfile(Object.assign({}, profile(p.phone), { phone: order.customer.phone, dni: normDni(p.dni) }));
       db.orders.unshift(order); save();
       return Object.assign({}, order, { stamps: stamps(p.phone, dniCard) });
     }
     await syncing;
-    const { data, error } = await sb.rpc('store_sale', { p: { name: p.name, phone: p.phone, sede: p.sede, total: String(p.total), payment: p.payment, detail: p.detail || '', dni: p.dni || '' } });
+    const body = { name: p.name, phone: p.phone, sede: p.sede, total: String(total), payment: p.payment, detail: p.detail || '', dni: p.dni || '' };
+    if (has14()) Object.assign(body, {
+      items: items.map((x) => (x.kind === 'manual' ? { kind: 'manual', name: x.name, price: r2(x.price), qty: x.qty } : { kind: x.kind, id: x.id, qty: x.qty })),
+      discounts: sq.discounts, gifts: sq.gifts, reward: p.reward ? p.reward.id : ''
+    });
+    else body.detail = [sq.lines.map((l) => l.qty + '× ' + l.name).join(', '), body.detail].filter(Boolean).join(' · ').slice(0, 200);
+    const { data, error } = await sb.rpc('store_sale', { p: body });
     if (error) throw new Error(errMsg(error));
     const n = data.stamps; delete data.stamps;
     db.orders.unshift(data); if (snap) snap.orders[data.id] = JSON.stringify(data);
+    const rw = data.rewardUsed && db.rewards.find((r) => r.id === data.rewardUsed);
+    if (rw) { Object.assign(rw, { status: 'canjeado', redeemedOrder: data.id, redeemedAt: data.date, redeemedSede: data.sede, redeemedBy: data.createdBy }); if (snap) snap.rewards[rw.id] = JSON.stringify(rw); }
     emit();
+    if (has14() && !data.stockFree) refreshStock();
     return Object.assign({}, data, { stamps: n });
   }
   // por celular o por DNI (8 números)
@@ -816,17 +875,25 @@
     await adminLoad(true);
     return data;
   }
-  async function redeemReward(id) {
+  // to: 'entregado' (dueño o vendedor) o 'espera' (solo el dueño, para corregir un error)
+  async function setReward(id, to, sede) {
     const local = db.rewards.find((r) => r.id === id);
     if (!ONLINE) {
-      if (!local || local.status !== 'pendiente') throw new Error('Ese premio ya fue canjeado o no existe');
-      Object.assign(local, { status: 'canjeado', redeemedAt: new Date().toISOString(), redeemedOrder: 'tienda' }); save();
-      return local;
+      if (to === 'entregado') {
+        if (!local || local.status !== 'pendiente') throw new Error('Ese premio ya fue entregado o no existe');
+        Object.assign(local, { status: 'canjeado', redeemedAt: new Date().toISOString(), redeemedOrder: 'tienda', redeemedSede: sede || '' });
+      } else {
+        if (!isOwner()) throw new Error('Solo el dueño puede devolver un premio a espera');
+        if (!local || local.status === 'pendiente') throw new Error('Ese premio ya está en espera');
+        local.status = 'pendiente'; ['redeemedAt', 'redeemedOrder', 'redeemedSede', 'redeemedBy', 'voidedAt'].forEach((k) => delete local[k]);
+      }
+      save(); return local;
     }
     await syncing;
-    const { data, error } = await sb.rpc('staff_redeem', { p_id: id });
+    if (to !== 'entregado' && !has14()) throw new Error('Falta ejecutar el archivo 14 en Supabase');
+    const { data, error } = has14() ? await sb.rpc('staff_reward_set', { p_id: id, p_status: to, p_sede: sede || '' }) : await sb.rpc('staff_redeem', { p_id: id });
     if (error) throw new Error(errMsg(error));
-    if (local) { Object.assign(local, data); if (snap) snap.rewards[id] = JSON.stringify(local); }
+    if (local) { Object.keys(local).forEach((k) => delete local[k]); Object.assign(local, data); if (snap) snap.rewards[id] = JSON.stringify(local); }
     emit();
     return data;
   }
@@ -900,14 +967,14 @@
     save, onChange: (fn) => listeners.push(fn), onError: (fn) => errListeners.push(fn), onMerge: (fn) => mergeListeners.push(fn),
     reset() { if (ONLINE) return; db = fresh(); save(); },
     replace(newDb) { if (ONLINE) return; db = Object.assign(fresh(), newDb); save(); },
-    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, has13, todayPE, packWhen, packLive, get needs13() { return ONLINE && admin && status === 'ready' && !!db.settings.v12 && !db.settings.v13; }, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
+    money, normPhone, validPhone, uid, normDni, validDni, has05, has06, has12, has13, has14, validKey, isDniKey, prizeText, rewardState, storeQuote, setReward, smartOf, get needs14() { return ONLINE && admin && status === 'ready' && !!db.settings.v13 && !db.settings.v14; }, todayPE, packWhen, packLive, get needs13() { return ONLINE && admin && status === 'ready' && !!db.settings.v12 && !db.settings.v13; }, SMART, resetCustomers, lastReset, undoReset, smartCfg, smartHint, comboPrice, get needs12() { return ONLINE && admin && status === 'ready' && !!db.settings.v11 && !db.settings.v12; }, get needs05() { return ONLINE && admin && status === 'ready' && !db.settings.v05; }, get needs06() { return ONLINE && admin && status === 'ready' && !!db.settings.v05 && !db.settings.v06; }, get needs11() { return ONLINE && admin && status === 'ready' && !!db.settings.v06 && !db.settings.v11; },
     product, pack, unitPrice, firstPrice, packRegular, packShown, igOf, stockOf, availOf, stockFree, has11, packStock, comboCfg, comboOf, itemIds, lineStock, phonesOf,
     purchases, stamps, openStamps, stampMin, loyaltyAt, loyaltyFor, loyaltyOpen, profile, saveCustomer, moveCustomer, rewardsOf, get needs04() { return needs04; }, pendingRewards, ordersOf, customers, loadCustomer, customerLoaded,
     quote, placeOrder, setOrderStatus,
     spinCheck, spin, raffleJoin,
     adminLogin, adminResume, adminLogout, sendReset, setPassword, onRecovery, recoveryError, get recovery() { return recovery; }, adminLoad, seedCatalog, uploadImage, refreshStock,
     get me() { return me; }, isOwner, canSede,
-    storeSale, staffCustomer, redeemReward, teamList, teamSet, teamRemove,
+    storeSale, staffCustomer, teamList, teamSet, teamRemove,
     flush: () => syncing, sedes: SEDES
   };
 })();

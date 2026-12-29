@@ -26,15 +26,15 @@
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
   function openModal(html) { $('#modalBox').innerHTML = '<button class="x" data-close aria-label="Cerrar">✕</button>' + html; $('#modal').hidden = false; }
   function closeModal() { $('#modal').hidden = true; }
-  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
+  $('#modal').addEventListener('click', (e) => { if ((e.target.id === 'modal' && !$('#isCart .sline')) || e.target.closest('[data-close]')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
   // ---------- acceso ----------
   // en línea: correo y contraseña de Supabase · demo: PIN
   $$(M.online ? '[data-local]' : '[data-online]').forEach((el) => { el.hidden = true; });
   $$(M.online ? '[data-online] input' : '[data-local] input').forEach((el) => { el.required = true; });
-  // pestañas según el nivel: el vendedor solo ve Pedidos, Stock y Clientes
-  const STAFF_TABS = ['pedidos', 'productos', 'clientes'];
+  // pestañas según el nivel: el vendedor solo ve Pedidos, Premios, Stock y Clientes
+  const STAFF_TABS = ['pedidos', 'premios', 'productos', 'clientes'];
   const allowed = (t) => !!views[t] && (M.isOwner() || STAFF_TABS.includes(t));
   function enter() {
     $('#login').hidden = true; $('#app').hidden = false;
@@ -96,8 +96,10 @@
     tab = allowed(t) ? t : (M.isOwner() ? 'dash' : 'pedidos'); sessionStorage.setItem('mqg_tab', tab);
     $$('#tabs button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === tab));
     $$('#tabs button').forEach((b) => { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); });
-    views[tab]();
+    views[tab](); badge();
   }
+  // premios en espera, junto al nombre de la pestaña
+  function badge() { const n = db().rewards.filter((r) => M.rewardState(r) === 'espera').length, b = $('#tabs [data-tab="premios"]'); if (b) b.innerHTML = 'Premios' + (n ? '<i class="cnt">' + n + '</i>' : ''); }
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
   const main = () => $('#main');
   const rerender = () => views[tab]();
@@ -130,9 +132,10 @@
     const free = M.stockFree();
     const low = free ? [] : d.products.filter((p) => p.active && SEDES.some((k) => M.stockOf(p, k) <= 2));
     const raffleN = d.raffle.filter((r) => r.month === d.settings.raffleMonth).length;
-    const pend = d.rewards.filter((r) => r.status === 'pendiente').length;
+    const pend = d.rewards.filter((r) => M.rewardState(r) === 'espera').length;
     const bySede = SEDES.map((k) => ({ k, n: valid.filter((o) => o.sede === k).length, s: valid.filter((o) => o.sede === k).reduce((a, o) => a + o.total, 0) }));
     main().innerHTML = '<div class="ph"><div><h2>Resumen</h2><p>Así va Suplementos MQG.</p></div></div>' +
+      (M.needs14 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 14_ventas_premios.sql (SQL Editor → Run) para descontar stock en las ventas de tienda, aceptar el DNI en la web y que los vendedores vean los premios. Luego recarga esta página.</div>' : '') +
       (M.needs13 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 13_fechas_promos.sql (SQL Editor → Run) para poder poner fecha de inicio y fin a las promos. Luego recarga esta página.</div>' : '') +
       (M.needs12 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 12_descuentos_clientes.sql (SQL Editor → Run) para activar el descuento por juntar productos y el botón de reiniciar clientes. Luego recarga esta página.</div>' : '') +
       (M.needs11 ? '<div class="note note--warn"><b>Falta un paso en Supabase.</b> Ejecuta el archivo 11_stock_libre.sql (SQL Editor → Run) para vender sin control de stock hasta que cargues el stock real. Luego recarga esta página.</div>' : '') +
@@ -146,7 +149,7 @@
       bySede.map((b) => kpi(sedeName(b.k), money(b.s), b.n + ' pedidos')).join('') +
       kpi('Clientes', M.customers().length, 'con al menos 1 pedido') +
       kpi('Sorteo del mes', raffleN, 'participantes') +
-      kpi('Premios ruleta', pend, 'pendientes de canje') +
+      kpi('Premios en espera', pend, 'por entregar') +
       kpi('Productos activos', d.products.filter((p) => p.active).length, free ? 'stock libre' : low.length + ' con stock bajo') +
       '</div>' +
       '<div class="grid2"><div class="panel"><h3>Stock bajo (≤ 2)</h3>' +
@@ -475,7 +478,7 @@
         '<button class="tbtn tbtn--danger" data-rmz aria-label="Quitar">✕</button></div>').join('') + '</div>' +
       '<div class="bar" style="margin-top:14px"><button class="tbtn" data-addz>+ Agregar premio</button><button class="tbtn tbtn--gold" data-savez>Guardar ruleta</button></div>' +
       '<p class="fine">El “peso” define la probabilidad: a más peso, más sale. Todos los segmentos se ven del mismo tamaño en la ruleta. “Sin premio” gasta el giro y no regala nada: súbele el peso para regalar menos. “Vuelve a intentarlo” no gasta el giro: el cliente gira otra vez (máximo 3 veces por pedido).</p></div>' +
-      '<div class="panel"><h3>Premios entregados</h3>' + rewardsTable(db().rewards) + '</div>';
+      '<div class="panel"><h3>¿Quién ganó y qué falta entregar?</h3><p class="fine">Todos los premios ganados están en la pestaña Premios.</p><button class="tbtn" data-goprem>Ver premios</button></div>';
   };
   function readPrizes() {
     return $$('#przList .prz').map((row) => {
@@ -493,30 +496,81 @@
       if (!list.some((z) => z.weight > 0)) { toast('Al menos un premio debe tener peso mayor a 0'); return; }
       const bad = list.find((z) => z.type === 'gift' && !z.value); if (bad) { toast('Escribe qué regalo es “' + bad.label + '”'); return; }
       db().prizes = list; M.save(); views.ruleta(); toast('Ruleta guardada ✓');
-    } else if (t.matches('[data-rwst]')) {
-      const r = db().rewards.find((x) => x.id === t.dataset.rwst); if (!r) return;
-      if (r.status === 'pendiente') { if (!confirm('¿Marcar el premio ' + r.code + ' como canjeado?')) return; r.status = 'canjeado'; r.redeemedAt = new Date().toISOString(); r.redeemedOrder = 'tienda'; }
-      else { if (r.status === 'anulado' && !confirm('Este premio se anuló porque se canceló su pedido. ¿Devolvérselo al cliente?')) return; r.status = 'pendiente'; delete r.redeemedOrder; delete r.voidedAt; }
-      M.save(); views.ruleta();
-    }
+    } else if (t.matches('[data-goprem]')) show('premios');
   });
   document.addEventListener('change', (e) => {
     if (tab !== 'ruleta') return;
     const s = e.target.closest('.prz [data-k="type"]'); if (s) { const v = s.closest('.prz').querySelector('[data-k="value"]'); v.disabled = ['ship', 'none', 'retry'].includes(s.value); v.placeholder = s.value === 'gift' ? 'Ej. Shaker MQG' : 'Número'; }
   });
-  function rewardsTable(list) {
-    return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Cliente</th><th>Premio</th><th>Pedido</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>' +
-      (list.length ? list.map((r) => '<tr><td><code>' + esc(r.code) + '</code></td><td class="pname"><b>' + esc(r.name || '') + '</b><small>' + esc(r.phone) + '</small></td><td>' + esc(r.prize.label) + '</td><td>' + esc(r.orderId) + '</td><td>' + fmtDate(r.createdAt) + '</td>' +
-        '<td><span class="pill ' + (r.status === 'pendiente' ? 'pill--ok' : '') + '">' + (r.status === 'pendiente' ? 'Pendiente' : r.status === 'anulado' ? 'Anulado · pedido cancelado' : 'Canjeado' + (r.redeemedOrder ? ' · ' + esc(r.redeemedOrder) : '')) + '</span>' + (r.status !== 'pendiente' && r.redeemedBy ? '<br><small class="muted">por ' + esc(r.redeemedBy) + '</small>' : '') + '</td>' +
-        '<td><button class="tbtn" data-rwst="' + esc(r.id) + '">' + (r.status === 'pendiente' ? 'Marcar canjeado' : 'Reactivar') + '</button></td></tr>').join('') : '<tr><td colspan="7" class="empty-row">Aún no se ha girado la ruleta.</td></tr>') +
-      '</tbody></table></div>';
+
+  // ================= PREMIOS =================
+  const pr = { st: 'espera', sede: '', q: '' };
+  const RW = {};      // premios dibujados en pantalla, para entregarlos desde cualquier lista
+  const orderSede = (r) => { const o = db().orders.find((x) => x.id === r.orderId); return o ? o.sede : r.redeemedSede || ''; };
+  const winText = (r) => 'Hola' + (r.name ? ' ' + r.name.trim().split(' ')[0] : '') + ', en Suplementos MQG tienes un premio de la ruleta esperándote: ' + M.prizeText(r.prize) + ' (código ' + r.code + '). Lo usas en tu próxima compra: ' + SHOP;
+  function rwPill(r) {
+    const k = M.rewardState(r);
+    return k === 'espera' ? '<span class="pill pill--warn">En espera</span>' : k === 'pedido' ? '<span class="pill pill--blue">Va en ' + esc(r.redeemedOrder) + '</span>' : k === 'anulado' ? '<span class="pill pill--bad">Anulado</span>' : '<span class="pill pill--ok">Entregado</span>';
   }
+  function rwInfo(r) {
+    const k = M.rewardState(r);
+    if (k === 'pedido') return 'Se marca entregado solo cuando ese pedido pase a pagado';
+    if (k === 'anulado') return 'Se canceló el pedido que lo ganó';
+    if (k !== 'entregado') return '';
+    return [r.redeemedAt ? fmtDate(r.redeemedAt) : '', r.redeemedOrder && r.redeemedOrder !== 'tienda' ? 'con ' + r.redeemedOrder : r.redeemedSede ? 'en ' + sedeName(r.redeemedSede) : 'en tienda', r.redeemedBy ? 'por ' + r.redeemedBy : ''].filter(Boolean).join(' · ');
+  }
+  function premList() {
+    const q = norm(pr.q);
+    return db().rewards.filter((r) => (!pr.sede || orderSede(r) === pr.sede) && (!q || norm([r.name, r.phone, r.code, r.orderId, M.prizeText(r.prize)].join(' ')).includes(q)));
+  }
+  function premRows() {
+    const all = premList(), wait = (r) => ['espera', 'pedido'].includes(M.rewardState(r)), done = (r) => M.rewardState(r) === 'entregado';
+    let list = pr.st === 'espera' ? all.filter(wait) : pr.st === 'entregado' ? all.filter(done).slice().sort((a, b) => String(b.redeemedAt || '').localeCompare(String(a.redeemedAt || ''))) : all;
+    const box = $('#prBox'); if (!box) return;
+    $$('[data-prst]').forEach((b) => { const k = b.dataset.prst; b.setAttribute('aria-pressed', String(k === pr.st)); b.querySelector('i').textContent = k === 'espera' ? all.filter(wait).length : k === 'entregado' ? all.filter(done).length : all.length; });
+    // qué tener listo: cuántos regalos faltan entregar de cada uno
+    const g = {}; if (pr.st === 'espera') list.filter((r) => r.prize.type === 'gift').forEach((r) => { const t = M.prizeText(r.prize); g[t] = (g[t] || 0) + 1; });
+    const ready = Object.keys(g).map((t) => '<b>' + g[t] + '</b> × ' + esc(t)).join(' · ');
+    box.innerHTML = (ready ? '<p class="note">Regalos por entregar: ' + ready + '</p>' : '') +
+      (list.length ? '<div class="prw">' + list.slice(0, 300).map((r) => { RW[r.id] = r; const k = M.rewardState(r), sd = orderSede(r); return '<article class="prw__r" data-k="' + k + '"><div class="prw__p"><b>' + esc(M.prizeText(r.prize)) + '</b><code>' + esc(r.code) + '</code></div>' +
+        '<div class="prw__c"><b>' + esc(r.name || 'Sin nombre') + '</b><small>' + esc(r.phone) + ' · ganó el ' + fmtDate(r.createdAt) + (sd ? ' · ' + esc(sedeName(sd)) : '') + ' · ' + esc(r.orderId || '') + '</small></div>' +
+        '<div class="prw__s">' + rwPill(r) + '<small>' + esc(rwInfo(r)) + '</small></div>' +
+        '<div class="prw__a">' + (k === 'espera' ? '<button class="tbtn tbtn--gold" data-deliver="' + esc(r.id) + '">Marcar entregado</button><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(r.phone, winText(r))) + '">Avisar</a>'
+          : M.isOwner() && (k === 'anulado' || (k === 'entregado' && (!r.redeemedOrder || r.redeemedOrder === 'tienda'))) ? '<button class="tbtn" data-undeliver="' + esc(r.id) + '">Volver a espera</button>' : '') + '</div></article>'; }).join('') + '</div>' + (list.length > 300 ? '<p class="fine">Se muestran los 300 más recientes. Usa el buscador para ver otros.</p>' : '')
+        : '<div class="panel"><p class="fine">' + (pr.q || pr.sede ? 'No hay premios con ese filtro.' : pr.st === 'espera' ? 'No hay premios por entregar.' : pr.st === 'entregado' ? 'Todavía no se entregó ningún premio.' : 'Aún no se ha girado la ruleta.') + '</p></div>');
+  }
+  views.premios = function () {
+    const many = SEDES.filter(M.canSede).length > 1, btn = (k, t) => '<button type="button" class="tbtn" data-prst="' + k + '">' + t + ' <i></i></button>';
+    main().innerHTML = '<div class="ph"><div><h2>Premios</h2><p>Quién ganó en la ruleta, qué ganó y si ya se le entregó.</p></div>' +
+      '<form class="bar" id="prf"><input name="q" type="search" placeholder="Buscar cliente, celular o código" value="' + esc(pr.q) + '">' + (many ? '<select name="sede"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (pr.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
+      (M.isOwner() ? '<button type="button" class="tbtn" data-csv="premios">Exportar CSV</button>' : '') + '</form></div>' +
+      (M.online && !M.has14() && !M.isOwner() ? '<div class="note note--warn">Esta lista se activa cuando el dueño ejecute el archivo 14 en Supabase. Mientras tanto, busca al cliente en “Consultar cliente”.</div>' : '') +
+      '<div class="tabs2">' + btn('espera', 'En espera') + btn('entregado', 'Entregados') + btn('todos', 'Todos') + '</div><div id="prBox"></div>';
+    const f = $('#prf'); f.addEventListener('submit', (e) => e.preventDefault());
+    f.q.addEventListener('input', () => { pr.q = f.q.value; premRows(); }); if (f.sede) f.sede.addEventListener('change', () => { pr.sede = f.sede.value; premRows(); });
+    premRows();
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-prst], [data-deliver], [data-undeliver]'); if (!t) return;
+    if (t.dataset.prst) { pr.st = t.dataset.prst; premRows(); return; }
+    const r = RW[t.dataset.deliver || t.dataset.undeliver]; if (!r) return;
+    const give = !!t.dataset.deliver, mine = SEDES.filter(M.canSede), gift = r.prize.type === 'gift';
+    openModal('<h3>' + (give ? 'Entregar premio' : '¿Volver a espera?') + '</h3><div class="codebox"><div><small>' + esc((r.name || 'Cliente') + ' · ' + r.phone) + '</small><b>' + esc(M.prizeText(r.prize)) + '</b></div><code>' + esc(r.code || '') + '</code></div>' +
+      '<p>' + (give ? (gift ? 'Márcalo cuando ya se lo diste en la mano.' : 'Márcalo cuando ya se lo aplicaste en una compra.') + ' Después ya no se podrá usar en la web.' : 'El premio vuelve a estar disponible para el cliente.') + '</p>' +
+      '<form class="form" id="dvf">' + (give && mine.length > 1 ? '<label>Sede donde se entregó<select name="sede" required><option value="">Elegir…</option>' + mine.map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label>' : '') +
+      '<div class="bar"><button class="btn btn--gold btn--sm">' + (give ? 'Sí, ya lo entregué' : 'Volver a espera') + '</button><button type="button" class="tbtn" data-close>Cancelar</button></div></form>');
+    $('#dvf').addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const f = ev.target; if (f.dataset.busy) return; f.dataset.busy = '1';
+      try { await M.setReward(r.id, give ? 'entregado' : 'espera', give ? (f.sede ? f.sede.value : mine[0]) : ''); closeModal(); toast(give ? 'Premio entregado ✓' : 'El premio volvió a espera'); rerender(); badge(); }
+      catch (er) { delete f.dataset.busy; toast(er.message); }
+    });
+  });
 
   // ================= PEDIDOS =================
   let of = { status: '', sede: '' };
   views.pedidos = function () {
     const list = db().orders.filter((o) => M.canSede(o.sede) && (!of.status || o.status === of.status) && (!of.sede || o.sede === of.sede));
-    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + db().orders.filter((o) => M.canSede(o.sede)).length + ' pedidos registrados. Cuando el cliente pague, márcalo como <b>pagado</b>: recién ahí gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Pedidos</h2><p>' + plural(db().orders.filter((o) => M.canSede(o.sede)).length, 'pedido') + ' en total. Cuando el cliente pague, márcalo como <b>pagado</b>: recién ahí gana su sello y su giro de ruleta. Al cancelar, vuelve el stock y se anula el premio que ganó.</p></div>' +
       '<div class="bar"><select id="ofs"><option value="">Todos los estados</option>' + stOpts(of.status) + '</select>' +
       (SEDES.filter(M.canSede).length > 1 ? '<select id="ofd"><option value="">Ambas sedes</option>' + SEDES.map((k) => '<option value="' + k + '"' + (of.sede === k ? ' selected' : '') + '>' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '') +
       '<button class="tbtn tbtn--gold" data-instore>+ Venta en tienda</button>' + (M.isOwner() ? '<button class="tbtn" data-csv="orders">Exportar CSV</button>' : '') + '</div></div>' +
@@ -540,11 +594,12 @@
       (w ? '<span class="dup" title="Revisa su DNI antes de marcarlo como pagado.">⚠ ' + esc(w) + '</span>' : ''); };
   const spinText = (o) => 'Hola' + (o.customer.name ? ' ' + o.customer.name.trim().split(' ')[0] : '') + ', ¡gracias por tu compra en Suplementos MQG! Ya puedes girar la ruleta con tu código ' + o.id + ' y este celular: ' + SHOP + '#ruleta';
   function ordersTable(list, compact) {
+    const won = {}; if (!compact) db().rewards.forEach((r) => { won[r.orderId] = r; });
     return '<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Fecha</th><th>Cliente</th><th>Sede</th>' + (compact ? '' : '<th>Entrega</th><th>Pago</th><th>Detalle</th>') + '<th class="n">Total</th><th>Estado</th>' + (compact ? '' : '<th></th>') + '</tr></thead><tbody>' +
       (list.length ? list.map((o) => '<tr><td><b>' + esc(o.id) + '</b>' + (o.channel === 'tienda' ? '<br><span class="pill">Tienda</span>' : '') + '</td><td>' + fmtDate(o.date) + '</td>' +
         '<td class="pname"><b>' + esc(o.customer.name) + '</b><small>' + esc(o.customer.phone) + (o.customer.dni ? ' · DNI ' + esc(o.customer.dni) : '') + ' · compra N° ' + (o.purchaseNumber || '—') + '</small>' + (compact ? '' : dup(o)) + '</td><td>' + esc(sedeName(o.sede)) + '</td>' +
         (compact ? '' : '<td>' + (o.mode === 'recojo' ? 'Recojo' : o.mode === 'tienda' ? 'En tienda' : 'Delivery<br><small class="muted">' + esc(o.address) + '</small>') + '</td><td>' + esc(o.payment) + '</td>' +
-          '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + (it.kind === 'combo' && it.gift ? ' <small class="muted">(regalo: ' + esc(it.gift) + ')</small>' : '') + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + '</ul></td>') +
+          '<td><ul class="items-list">' + o.items.map((it) => '<li>' + it.qty + '× ' + esc(it.name) + (it.detail && it.kind !== 'pack' ? ' <small class="muted">' + esc(it.detail) + '</small>' : '') + (it.kind === 'combo' && it.gift ? ' <small class="muted">(regalo: ' + esc(it.gift) + ')</small>' : '') + '</li>').join('') + (o.gifts.length ? '<li>🎁 ' + esc(o.gifts.join(', ')) + '</li>' : '') + o.discounts.map((d) => '<li style="color:var(--ok)">' + esc(d.label) + '</li>').join('') + (o.notes ? '<li class="muted">Nota: ' + esc(o.notes) + '</li>' : '') + '</ul>' + (won[o.id] ? '<div class="won"><small>Ganó en la ruleta</small><b>' + esc(M.prizeText(won[o.id].prize)) + '</b> ' + rwPill(won[o.id]) + '</div>' : o.spinResult === 'none' ? '<div class="won"><small>Giró la ruleta: sin premio</small></div>' : '') + '</td>') +
         '<td class="n"><b>' + money(o.total) + '</b></td>' +
         '<td>' + (compact ? '<span class="pill ' + STATUS[o.status] + '">' + stl(o.status) + '</span>' : '<select class="cell-in w" style="width:130px;text-align:left" data-ost="' + esc(o.id) + '">' + stOpts(o.status) + '</select>' + (M.isOwner() && (o.updatedBy || o.createdBy) ? '<br><small class="muted">por ' + esc(o.updatedBy || o.createdBy) + '</small>' : '')) + '</td>' +
         (compact ? '' : '<td><a class="tbtn tbtn--a" target="_blank" rel="noopener" href="' + esc(wa(o.customer.phone, o.status === 'entregado' && !o.spinUsed ? spinText(o) : '')) + '">' + (o.status === 'entregado' && !o.spinUsed ? 'Enviar giro' : 'WhatsApp') + '</a></td>') + '</tr>').join('')
@@ -558,50 +613,128 @@
     Promise.resolve(M.setOrderStatus(s.dataset.ost, s.value)).then((r) => { if (r && r.notice) alert(r.notice); toast(s.value === 'entregado' ? 'Pagado ✓ Ganó su sello y ya puede girar la ruleta' : 'Estado actualizado'); rerender(); }).catch((er) => { toast(er.message); rerender(); });
   });
 
-  // venta presencial (suma a la tarjeta y habilita un giro)
+  // venta presencial: productos del catálogo con el stock de la sede (suma a la tarjeta y habilita un giro)
   document.addEventListener('click', (e) => {
     const t = e.target.closest('[data-instore]'); if (!t) return;
-    openModal('<h3>Venta en tienda</h3><p>Suma un sello a la Tarjeta MQG (compras desde ' + money(M.stampMin()) + ') y habilita un giro de ruleta.</p><form class="form" id="isf">' +
-      '<div class="row2"><label>Nombre<input name="name" required></label><label>Celular<input name="phone" required inputmode="numeric"></label></div>' +
-      '<div class="row2"><label>DNI <small class="muted">(junta sus sellos)</small><input name="dni" inputmode="numeric" maxlength="8" placeholder="8 números"></label>' +
-      '<label>Sede<select name="sede">' + SEDES.filter(M.canSede).map((k) => '<option value="' + k + '">' + esc(sedeName(k)) + '</option>').join('') + '</select></label></div>' +
-      '<div class="row2"><label>Monto total (S/)<input name="total" type="number" min="0" step="0.5" required></label>' +
-      '<label>Pago<select name="payment">' + ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'].map((p) => '<option>' + p + '</option>').join('') + '</select></label></div>' +
-      '<label>Detalle (opcional)<input name="detail" placeholder="Ej. Nitro Whey 1.1kg + creatina"></label>' +
-      '<div id="isInfo" class="fine"></div><button class="btn btn--gold btn--sm">Registrar venta</button></form>');
-    const f = $('#isf');
-const look = async (key, fromDni) => {
+    const mine = SEDES.filter(M.canSede), free = M.stockFree();
+    let last = ''; try { last = localStorage.getItem('mqg_venta_sede') || ''; } catch (er) { /* sin memoria */ }
+    const v = { items: [], sede: mine.includes(last) ? last : mine[0], c: null, smart: null, card: true, reward: '', dirty: false };
+    openModal('<h3>Venta en tienda</h3><p>Suma un sello (compras desde ' + money(M.stampMin()) + ') y habilita un giro de ruleta.</p><form class="form sale" id="isf" autocomplete="off">' +
+      '<section class="sale__l"><div class="sale__h"><b>¿Qué lleva?</b>' + (mine.length > 1 ? '<select name="sede" aria-label="Sede">' + mine.map((k) => '<option value="' + k + '"' + (k === v.sede ? ' selected' : '') + '>Stock de ' + esc(sedeName(k)) + '</option>').join('') + '</select>' : '<span class="muted">Stock de ' + esc(sedeName(v.sede)) + '</span>') + '</div>' +
+      '<div class="sale__f"><input id="isq" type="search" placeholder="Escribe un producto o promo" aria-label="Buscar producto o promo"><select id="iscat" aria-label="Categoría"><option value="">Todo</option><option value="promos">Promos</option>' + M.CATS.map((c) => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('') + '</select></div>' +
+      '<div class="sale__list" id="isList"></div></section>' +
+      '<section class="sale__r"><div class="sale__h"><b>Lleva</b><span class="muted" id="isN"></span></div><div id="isCart"></div>' +
+      '<div class="row2"><label>Celular<input name="phone" required inputmode="numeric" maxlength="12"></label><label><span>DNI <small class="muted">(opcional)</small></span><input name="dni" inputmode="numeric" maxlength="8" placeholder="8 números"></label></div>' +
+      '<label>Nombre<input name="name" required maxlength="60"></label><div id="isInfo" class="fine"></div><div id="isOpt"></div>' +
+      '<div class="row2"><label>Pago<select name="payment">' + ['Efectivo', 'Yape', 'Plin', 'Tarjeta', 'Transferencia'].map((p) => '<option>' + p + '</option>').join('') + '</select></label>' +
+      '<label>Total cobrado (S/)<input name="total" type="number" min="0" step="0.01" required></label></div><div id="isSum" class="fine"></div>' +
+      '<label><span>Nota <small class="muted">(opcional)</small></span><input name="detail" maxlength="200" placeholder="Ej. sabor, vuelto, quién recoge"></label>' +
+      '<p class="form__msg err" id="isMsg" role="alert"></p><button class="btn btn--gold">Registrar venta</button></section></form>');
+    const f = $('#isf'), q = $('#isq');
+    const idsOf = (x) => (x.kind === 'pack' ? M.pack(x.id).items : x.kind === 'product' ? [x.id] : []);
+    const used = (id) => v.items.reduce((s, x) => s + idsOf(x).filter((i) => i === id).length * x.qty, 0);
+    const left = (id) => { const p = M.product(id); return p ? M.availOf(p, v.sede) - used(id) : 0; };
+    // cuántas más se pueden agregar de este producto o promo
+    const room = (x) => { if (x.kind === 'manual') return 99; const n = {}; idsOf(x).forEach((i) => { n[i] = (n[i] || 0) + 1; }); return Math.min(99, ...Object.keys(n).map((i) => Math.floor(left(i) / n[i]))); };
+    function list() {
+      const s = norm(q.value), words = s.split(' ').filter(Boolean), cat = $('#iscat').value, hit = (tx) => { const n = norm(tx); return words.every((w) => n.includes(w)); };
+      const ps = cat === 'promos' ? [] : db().products.filter((p) => p.active !== false && (!cat || p.cat === cat) && hit([p.name, p.detail, p.brand, catName(p.cat)].join(' '))).map((p) => ({ kind: 'product', id: p.id, n: p.name, d: p.detail, pr: M.unitPrice(p), im: p.thumb || p.img }));
+      const pk = cat && cat !== 'promos' ? [] : db().packs.filter((k) => M.packLive(k) && hit([k.name, 'promo pack combo'].concat(k.items.map((i) => (M.product(i) || {}).name)).join(' '))).map((k) => ({ kind: 'pack', id: k.id, n: k.name, d: 'Promo: ' + k.items.map((i) => (M.product(i) || {}).name).filter(Boolean).join(' + '), pr: k.price, im: (M.product(k.items[0]) || {}).thumb }));
+      const all = ps.concat(pk).map((x) => Object.assign(x, { r: room(x) })).sort((a, b) => (b.r > 0) - (a.r > 0));
+      $('#isList').innerHTML = all.slice(0, 60).map((x) => '<button type="button" class="srow" data-k="' + x.kind + '" data-id="' + esc(x.id) + '"' + (x.r > 0 ? '' : ' disabled') + '>' + (x.im ? '<img loading="lazy" src="' + esc(x.im) + '" alt="">' : '<i></i>') + '<span><b>' + esc(x.n) + '</b><small>' + esc(x.d || '') + '</small></span><span class="srow__p"><b>' + money(x.pr) + '</b>' +
+          (free ? '<small>Disponible</small>' : x.r > 0 ? '<small class="' + (x.r <= 2 ? 'lo' : '') + '">' + (x.r === 1 ? 'Queda 1' : 'Quedan ' + x.r) + '</small>' : '<small class="no">Sin stock</small>') + '</span></button>').join('') +
+        (all.length > 60 ? '<p class="fine">Hay ' + (all.length - 60) + ' más: escribe parte del nombre.</p>' : '') + (all.length ? '' : '<p class="fine">No está en el catálogo.</p>') +
+        '<button type="button" class="srow srow--new" data-new><i>+</i><span><b>' + (q.value.trim() ? 'Agregar “' + esc(q.value.trim()) + '”' : 'Escribir otro producto') + '</b><small>No está en la lista: pones tú el precio</small></span></button>';
+    }
+    const cardOf = () => { const c = v.c; return c && !c.loyaltyOpen ? M.loyaltyAt(c.stamps) : null; };
+    const rwOf = () => (v.c ? v.c.rewards.find((r) => r.id === v.reward) || null : null);
+    const cartOf = () => v.items.filter((x) => x.kind !== 'manual');
+    const opts = () => { const sm = M.smartOf(cartOf(), 0); return { sede: v.sede, smart: v.smart == null ? sm.matches.length > 0 : v.smart, card: v.card ? cardOf() : null, reward: rwOf(), sm }; };
+    function sum() {
+      const o = opts(), sq = M.storeQuote(v.items, o), l = cardOf(), can = M.has14();
+      const ck = (k, on, tx, id) => '<label class="check"><input type="checkbox" data-opt="' + k + '"' + (id ? ' value="' + esc(id) + '"' : '') + (on ? ' checked' : '') + '> <span>' + tx + '</span></label>';
+      $('#isOpt').innerHTML = (o.sm.off > 0 ? ck('smart', o.smart, o.sm.matches.length ? 'Forma una promo: <b>−' + money(o.sm.off) + '</b> <small class="muted">' + esc(o.sm.matches.map((m) => m.name).join(', ')) + '</small>' : 'Descuento por juntar productos: <b>−' + money(o.sm.off) + '</b> <small class="muted">(el de la web)</small>') : '') +
+        (l ? ck('card', v.card, 'Tarjeta MQG, ' + l.label + ': <b>−' + l.pct + '%</b>' + (sq.subtotal < M.stampMin() ? ' <small class="muted">desde ' + money(M.stampMin()) + '</small>' : '')) : '') +
+        (v.c && can ? v.c.rewards.map((r) => (r.prize.type === 'ship' ? '' : ck('reward', v.reward === r.id, 'Entregar su premio ahora: <b>' + esc(M.prizeText(r.prize)) + '</b>', r.id))).join('') : '');
+      const n = v.items.reduce((s, x) => s + x.qty, 0); $('#isN').textContent = n ? plural(n, 'unidad').replace('unidads', 'unidades') : '';
+      if (!v.dirty) f.total.value = v.items.length ? sq.total : '';
+      const diff = Math.round(((Number(f.total.value) || 0) - sq.total) * 100) / 100;
+      $('#isSum').innerHTML = !v.items.length ? 'Agrega lo que lleva y el total sale solo.' : 'Suma ' + money(sq.subtotal) + sq.discounts.map((d) => ' · ' + esc(d.label)).join('') + (sq.gifts.length ? '<br>Dale también: <b>' + esc(sq.gifts.join(', ')) + '</b>' : '') +
+        (v.dirty && diff ? '<br>Cambiaste el total: ' + (diff < 0 ? 'descuento de ' : 'recargo de ') + '<b>' + money(Math.abs(diff)) + '</b>. <button type="button" class="lnk" id="isBack">Volver a ' + money(sq.total) + '</button>' : '');
+      return { o, sq };
+    }
+    function cart() {
+      $('#isCart').innerHTML = v.items.length ? v.items.map((x, i) => {
+        const p = x.kind === 'pack' ? M.pack(x.id) : x.kind === 'product' ? M.product(x.id) : x, u = x.kind === 'pack' ? p.price : x.kind === 'product' ? M.unitPrice(p) : x.price;
+        return '<div class="sline"><span>' + (x.kind === 'manual' ? '<input data-mn="' + i + '" maxlength="120" placeholder="Nombre del producto" aria-label="Nombre del producto" value="' + esc(x.name) + '">' : '<b>' + esc(p.name) + '</b><small>' + esc(x.kind === 'pack' ? 'Promo' + (p.gift ? ' · regalo: ' + p.gift : '') : p.detail || '') + '</small>') + '</span>' +
+          (x.kind === 'manual' ? '<input class="sline__m" data-mp="' + i + '" type="number" min="0" step="0.01" placeholder="S/" aria-label="Precio" value="' + (x.price || '') + '">' : '<b class="sline__p">' + money(u * x.qty) + '</b>') +
+          '<div class="qty"><button type="button" data-sq="' + i + '" data-d="-1" aria-label="Quitar uno">−</button><span>' + x.qty + '</span><button type="button" data-sq="' + i + '" data-d="1" aria-label="Agregar uno"' + (room(x) > 0 ? '' : ' disabled') + '>+</button></div></div>';
+      }).join('') : '<p class="sale__e">Toca un producto de la lista para agregarlo.</p>';
+    }
+    const draw = () => { list(); cart(); sum(); $('#isMsg').textContent = ''; };
+    const add = (kind, id) => { const x = v.items.find((y) => y.kind === kind && y.id === id); if (x) x.qty++; else v.items.push({ kind, id, qty: 1 }); draw(); };
+    q.addEventListener('input', list); $('#iscat').addEventListener('change', list);
+    q.addEventListener('keydown', (ev) => { if (ev.key !== 'Enter') return; ev.preventDefault(); const b = $('#isList .srow:not([disabled])'); if (b && q.value.trim()) { b.click(); q.select(); } });
+    if (f.sede) f.sede.addEventListener('change', () => {
+      v.sede = f.sede.value; const over = v.items.filter((x) => room(x) < 0); try { localStorage.setItem('mqg_venta_sede', v.sede); } catch (er) { /* sin memoria */ }
+      draw(); if (over.length) $('#isMsg').textContent = 'En ' + sedeName(v.sede) + ' no alcanza el stock de lo que ya agregaste.';
+    });
+    f.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.id) add(b.dataset.k, b.dataset.id);
+      else if (b.hasAttribute('data-new')) { v.items.push({ kind: 'manual', name: q.value.trim(), price: 0, qty: 1 }); q.value = ''; draw(); const i = v.items.length - 1, el = $(v.items[i].name ? '[data-mp="' + i + '"]' : '[data-mn="' + i + '"]'); if (el) el.focus(); }
+      else if (b.dataset.sq) { const x = v.items[b.dataset.sq]; x.qty += Number(b.dataset.d); if (x.qty < 1) v.items.splice(b.dataset.sq, 1); draw(); }
+      else if (b.id === 'isBack') { v.dirty = false; sum(); }
+    });
+    f.addEventListener('input', (ev) => {
+      const el = ev.target;
+      if (el.dataset.mn) v.items[el.dataset.mn].name = el.value;
+      else if (el.dataset.mp) { v.items[el.dataset.mp].price = Math.max(0, Number(el.value) || 0); sum(); }
+      else if (el.name === 'total') { v.dirty = el.value !== ''; sum(); }
+    });
+    f.addEventListener('change', (ev) => {
+      const k = ev.target.dataset.opt; if (!k) return;
+      if (k === 'smart') v.smart = ev.target.checked; else if (k === 'card') v.card = ev.target.checked; else v.reward = ev.target.checked ? ev.target.value : '';
+      sum();
+    });
+    const look = async (key, fromDni) => {
       try {
         const c = await M.staffCustomer(key);
-        if (fromDni ? M.normDni(f.dni.value) !== key : M.normPhone(f.phone.value) !== c.phone) return;
+        if (!f.isConnected || (fromDni ? M.normDni(f.dni.value) !== key : M.normPhone(f.phone.value) !== c.phone)) return;
         if (c.name && !f.name.value) f.name.value = c.name;
         if (fromDni && !M.validPhone(f.phone.value)) f.phone.value = c.phone;
         if (!fromDni && c.dni && !f.dni.value) f.dni.value = c.dni;
-        const l = c.loyaltyOpen ? null : M.loyaltyAt(c.stamps);
-        $('#isInfo').innerHTML = 'Tiene ' + plural(c.stamps, 'sello') + '.' + (l ? ' <b style="color:var(--gold)">Aplica −' + l.pct + '% por tarjeta si lleva ' + money(M.stampMin()) + ' o más.</b>' : '') + (c.rewards.length ? ' Tiene premio pendiente: <b style="color:var(--ok)">' + esc(c.rewards[0].prize.label) + '</b> (canjéalo en ' + (M.isOwner() ? 'Clientes' : 'Consultar cliente') + ' si lo usa).' : '');
-      } catch (er) { $('#isInfo').textContent = fromDni ? 'DNI nuevo: se guardará con esta compra.' : er.message; }
+        v.c = c; v.reward = ''; $('#isInfo').textContent = 'Tiene ' + plural(c.stamps, 'sello') + '.'; sum();
+      } catch (er) { if (f.isConnected) $('#isInfo').textContent = fromDni ? 'DNI nuevo: se guardará con esta compra.' : er.message; }
     };
-    f.phone.addEventListener('input', () => { if (M.validPhone(f.phone.value)) look(M.normPhone(f.phone.value), false); else $('#isInfo').textContent = ''; });
+    const none = () => { v.c = null; v.reward = ''; $('#isInfo').textContent = ''; sum(); };
+    f.phone.addEventListener('input', () => { if (M.validPhone(f.phone.value)) look(M.normPhone(f.phone.value), false); else if (v.c) none(); });
     f.dni.addEventListener('input', () => { if (M.validDni(f.dni.value)) look(M.normDni(f.dni.value), true); });
-f.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      if (!M.validPhone(f.phone.value)) { toast('Celular inválido'); return; }
-      if (f.dni.value.trim() && !M.validDni(f.dni.value)) { toast('El DNI debe tener 8 números'); return; }
-      if (f.dataset.busy) return; f.dataset.busy = '1';
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); const msg = $('#isMsg'), bad = (m) => { msg.textContent = m; };
+      if (!v.items.length) return bad('Agrega al menos un producto.');
+      const mm = v.items.find((x) => x.kind === 'manual' && (x.name.trim().length < 2 || !(x.price > 0))); if (mm) return bad('Escribe el nombre y el precio del producto que agregaste a mano.');
+      const ov = v.items.find((x) => room(x) < 0); if (ov) return bad('No alcanza el stock en ' + sedeName(v.sede) + ': ' + (ov.kind === 'pack' ? M.pack(ov.id) : M.product(ov.id)).name + '.');
+      if (!M.validPhone(f.phone.value)) return bad('Escribe un celular de 9 dígitos (empieza con 9).');
+      if (f.dni.value.trim() && !M.validDni(f.dni.value)) return bad('El DNI debe tener 8 números.');
+      if (f.dataset.busy) return; f.dataset.busy = '1'; bad('');
+      const { o, sq } = sum(), total = Math.round((Number(f.total.value) || 0) * 100) / 100, rw = o.reward;
       let order;
-      try { order = await M.storeSale({ name: f.name.value, phone: f.phone.value, sede: f.sede.value, total: Math.round((Number(f.total.value) || 0) * 100) / 100, payment: f.payment.value, detail: f.detail.value, dni: f.dni.value.trim() }); }
-      catch (er) { delete f.dataset.busy; toast(er.message); return; }
-      closeModal(); rerender();
-      openModal('<h3>Venta registrada</h3><p>Comparte este código con el cliente para que gire la ruleta en la web:</p><div class="order-code">' + esc(order.id) + '</div>' +
+      try { order = await M.storeSale({ name: f.name.value, phone: f.phone.value, sede: v.sede, total, payment: f.payment.value, detail: f.detail.value.trim(), dni: f.dni.value.trim(), items: v.items.map((x) => Object.assign({}, x, x.name ? { name: x.name.trim() } : {})), smart: o.smart, card: o.card, reward: rw }); }
+      catch (er) { delete f.dataset.busy; bad(er.message); return; }
+      closeModal(); rerender(); badge();
+      openModal('<h3>Venta registrada · ' + money(order.total) + '</h3><p>' + esc(order.items.map((x) => x.qty + '× ' + x.name + (x.detail ? ' ' + x.detail : '')).join(', ')) + '</p>' + (sq.gifts.length ? '<p class="note">Entrégale: <b>' + esc(sq.gifts.join(', ')) + '</b></p>' : '') +
+        '<p>Este es su código para girar la ruleta en la web:</p><div class="order-code">' + esc(order.id) + '</div>' +
         '<p class="fine" style="margin-top:12px">' + esc(order.customer.name) + (order.stamp === false ? ' no sumó sello: la compra mínima es ' + money(M.stampMin()) + '.' : ' sumó un sello' + (order.stamps != null ? ' y ya tiene ' + order.stamps : '') + '.') + '</p>' +
         '<div class="bar"><a class="btn btn--wa btn--sm" target="_blank" rel="noopener" href="' + esc(wa(order.customer.phone, spinText(order))) + '">Enviar código por WhatsApp</a><button class="btn btn--ghost btn--sm" data-ficha="' + esc(order.customer.phone) + '">Completar su ficha</button></div>');
     });
+    draw(); q.focus();
   });
 
   // ================= CLIENTES =================
   let cq = '';
   views.clientes = function () {
-    if (!M.isOwner()) { main().innerHTML = '<div class="ph"><div><h2>Consultar cliente</h2><p>Busca por celular o DNI para ver su Tarjeta MQG y canjear premios de la ruleta en tienda.</p></div></div>' + lookupHTML(); bindLookup(); return; }
+    if (!M.isOwner()) { main().innerHTML = '<div class="ph"><div><h2>Consultar cliente</h2><p>Busca por celular o DNI para ver su Tarjeta MQG y entregar sus premios de la ruleta.</p></div></div>' + lookupHTML(); bindLookup(); return; }
     clientesOwner();
   };
   function lookupHTML() {
@@ -622,20 +755,13 @@ f.addEventListener('submit', async (ev) => {
         '<div>Próxima compra: ' + (l ? '<span class="pill pill--warn">−' + l.pct + '% (' + l.label + ')</span> <span class="muted">desde ' + money(M.stampMin()) + '</span>' : '<span class="muted">' + (c.loyaltyOpen ? 'ya usa su descuento en un pedido en camino' : 'sin descuento de tarjeta') + '</span>') + '</div>' +
         (p.notes ? '<div class="note">' + esc(p.notes) + '</div>' : '') +
         '<div class="bar"><button class="tbtn" data-ficha="' + esc(c.phone) + '">Ver ficha e historial</button></div>' +
-        '<div><b>Premios de ruleta pendientes</b></div>' +
-        (c.rewards.length ? c.rewards.map((r) => '<div class="rw-row"><span><b>' + esc(r.prize.label) + '</b><br><small class="muted">' + esc(r.code || '') + '</small></span><button class="tbtn tbtn--gold" data-redeem="' + esc(r.id) + '">Canjear en tienda</button></div>').join('') : '<p class="fine">No tiene premios pendientes.</p>') +
+        '<div><b>Premios de ruleta en espera</b></div>' +
+        (c.rewards.length ? c.rewards.map((r) => { RW[r.id] = Object.assign({ name: c.name, phone: c.phone }, r); return '<div class="rw-row"><span><b>' + esc(M.prizeText(r.prize)) + '</b><br><small class="muted">' + esc(r.code || '') + '</small></span><button class="tbtn tbtn--gold" data-deliver="' + esc(r.id) + '">Marcar entregado</button></div>'; }).join('') : '<p class="fine">No tiene premios pendientes.</p>') +
         '</div>';
     };
     $('#lkf').addEventListener('submit', (e) => { e.preventDefault(); go(e.target.phone.value); });
     if (lk.phone) go(lk.phone);
   }
-  document.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-redeem]'); if (!b) return;
-    if (!confirm('¿Marcar este premio como canjeado en tienda? Ya no se podrá usar en la web.')) return;
-    b.disabled = true;
-    try { await M.redeemReward(b.dataset.redeem); toast('Premio canjeado ✓'); rerender(); }
-    catch (er) { b.disabled = false; toast(er.message); }
-  });
   // ---------- ficha del cliente ----------
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-ficha]'); if (b) openFicha(b.dataset.ficha); });
   // código de la ruleta de una compra: listo si está pagada y no se usó
@@ -767,7 +893,7 @@ f.addEventListener('submit', async (ev) => {
 
   // ================= EQUIPO (solo dueño) =================
   views.equipo = function () {
-    main().innerHTML = '<div class="ph"><div><h2>Equipo</h2><p>Quién entra al panel y qué puede hacer. <b>Dueño</b>: todo. <b>Vendedor</b>: pedidos y stock de su sede, ventas en tienda, consultar clientes y canjear premios.</p></div></div>' +
+    main().innerHTML = '<div class="ph"><div><h2>Equipo</h2><p>Quién entra al panel y qué puede hacer. <b>Dueño</b>: todo. <b>Vendedor</b>: pedidos y stock de su sede, ventas en tienda, consultar clientes y entregar premios.</p></div></div>' +
       (M.online ? '<div class="grid2"><div class="panel"><h3>Agregar o cambiar a alguien</h3>' +
         '<p class="fine">1) Crea su usuario en Supabase → Authentication → Users → Add user (correo + contraseña + Auto Confirm User). 2) Escribe aquí su correo y elige su nivel.</p>' +
         '<form class="form" id="tmf"><label>Correo<input name="email" type="email" required></label>' +
@@ -931,21 +1057,22 @@ f.addEventListener('submit', async (ev) => {
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     let rows = [];
     if (kind === 'raffle') { rows.push(['Nombre', 'Apellido', 'Celular', 'Sede', 'Mes', 'Fecha']); db().raffle.filter((r) => r.month === rmonth).forEach((r) => rows.push([r.nombre, r.apellido, r.phone, sedeName(r.sede), r.month, r.date])); }
-    if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'DNI', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Total', 'Estado']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, o.customer.dni || '', sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name).join(' | '), o.gifts.join(' | '), o.total, stl(o.status)])); }
+    if (kind === 'orders') { rows.push(['Código', 'Fecha', 'Cliente', 'Celular', 'DNI', 'Sede', 'Entrega', 'Dirección', 'Pago', 'Productos', 'Regalos', 'Descuentos', 'Total', 'Estado', 'Vendedor']); db().orders.forEach((o) => rows.push([o.id, o.date, o.customer.name, o.customer.phone, o.customer.dni || '', sedeName(o.sede), o.mode, o.address, o.payment, o.items.map((i) => i.qty + 'x ' + i.name + (i.detail ? ' ' + i.detail : '')).join(' | '), o.gifts.join(' | '), o.discounts.map((d) => d.label).join(' | '), o.total, stl(o.status), o.createdBy || ''])); }
     if (kind === 'clients') { rows.push(['Nombre', 'Celular', 'DNI', 'Sede', 'Compras', 'Sellos', 'Total gastado', 'Última compra', 'Cumpleaños', 'Objetivo', 'Permiso WhatsApp', 'Notas']); M.customers().forEach((c) => rows.push([c.name, c.phone, c.dni || '', sedeName(c.sede), c.orders, c.stamps, c.spent, c.last, bdayText(c.profile.birthday), GOALS[c.profile.goal] || '', c.profile.consent ? 'Sí' : 'No', c.profile.notes || ''])); }
+    if (kind === 'premios') { rows.push(['Código', 'Cliente', 'Celular', 'Premio', 'Pedido', 'Sede', 'Ganó el', 'Estado', 'Entregado el', 'Entregado en', 'Entregado por']); premList().forEach((r) => rows.push([r.code, r.name, r.phone, M.prizeText(r.prize), r.orderId, sedeName(orderSede(r)), r.createdAt, { espera: 'En espera', pedido: 'En un pedido', entregado: 'Entregado', anulado: 'Anulado' }[M.rewardState(r)], r.redeemedAt || '', r.redeemedSede ? sedeName(r.redeemedSede) : r.redeemedOrder || '', r.redeemedBy || ''])); }
     download('mqg-' + kind + '.csv', '﻿' + rows.map((r) => r.map(q).join(',')).join('\n'), 'text/csv');
   }
 
   // otra persona guardó mientras tenías el panel abierto: se juntaron los dos cambios
   M.onMerge((names) => { const t = $('#toast'); t.textContent = names.length ? 'Otra persona también cambió ' + names.slice(0, 2).join(' y ') + '. Quedó lo tuyo: revísalo.' : 'Otra persona también guardó cambios. Se juntaron con los tuyos ✓'; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 7000); });
-  M.onChange(() => { if (!$('#app').hidden && $('#modal').hidden && !document.activeElement.closest('.cell-in, form')) rerender(); });
+  M.onChange(() => { if (!$('#app').hidden) badge(); if (!$('#app').hidden && $('#modal').hidden && !document.activeElement.closest('.cell-in, form')) rerender(); });
   if (!M.online && sessionStorage.getItem('mqg_admin') === '1') enter();
   if (M.online) {
     if (M.recoveryError) { $('#loginMsg').textContent = M.recoveryError; history.replaceState(null, '', location.pathname); }
     if (M.recovery) showPw(); else M.adminResume().then((ok) => { if (ok && !M.recovery) enter(); });
     M.onRecovery(showPw);
     // traer pedidos nuevos cada minuto y al volver a la pestaña (si no estás editando)
-    const idle = () => ['dash', 'pedidos', 'productos', 'clientes'].includes(tab) && !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
+    const idle = () => ['dash', 'pedidos', 'premios', 'productos', 'clientes'].includes(tab) && !$('#app').hidden && $('#modal').hidden && !(document.activeElement && document.activeElement.closest('.cell-in, form'));
     const refresh = () => { if (M.isAdmin && idle() && document.visibilityState === 'visible') M.adminLoad(true).catch(() => {}); };
     setInterval(refresh, 60000);
     window.addEventListener('focus', refresh);
