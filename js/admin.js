@@ -1112,7 +1112,7 @@
   // hoja con una tabla: título, encabezado fijo, filtros y (si se pide) una fila de total
   function tableSheet(name, title, sub, cols, rows, sumCol) {
     const L = XL().col, out = [{ h: 30, c: [C(title, 'title')] }, { h: 20, c: [C(sub, 'sub')] }, { h: 8, c: [] }, { h: 24, c: cols.map((k) => C(k[0], k[2] || 'h')) }];
-    rows.forEach((r) => out.push({ h: Math.min(400, Math.max(20, 4 + 15 * Math.max.apply(null, r.map((x, k) => (x && typeof x.v === 'string' ? x.v.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / (cols[k][1] - 1))), 0) : 1))))), c: r }));
+    rows.forEach((r) => out.push({ h: Math.min(400, Math.max(20, 4 + 15 * Math.max.apply(null, r.map((x, k) => (x && typeof x.v === 'string' ? x.v.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / (cols[k][1] - 4))), 0) : 1))))), c: r }));
     const end = 4 + rows.length;
     if (sumCol != null && rows.length) out.push({ h: 24, c: cols.map((k, n) => (n === sumCol ? { v: rows.reduce((s, r) => s + r[n].v, 0), f: 'SUBTOTAL(109,' + L(n) + '5:' + L(n) + end + ')', s: 'tm' } : C(n === 0 ? 'Total' : '', 'tt'))) });
     return { name, cols: cols.map((k) => k[1]), rows: out, freeze: 4, filter: rows.length ? 'A4:' + L(cols.length - 1) + end : '' };
@@ -1137,7 +1137,7 @@
   const MODO = { recojo: 'Recojo en tienda', delivery: 'Delivery', tienda: 'Compra en tienda' };
   // lista de ventas: la caja usa la fecha de pago; pedidos, la fecha en que se hizo
   function ordersSheet(name, title, sub, list, paid) {
-    const cols = [['Fecha y hora', 21], ['Cliente', 24], ['Celular', 14], ['DNI', 11], ['Sede', 12], ['Entrega', 18], ['Productos', 42], ['Regalos', 24], ['Descuentos', 34], ['Forma de pago', 15]].concat(paid ? [] : [['Estado', 13]], [['Total', 14, 'hr'], ['Atendió', 28], ['Nota', 22], ['N° de pedido', 14]]);
+    const cols = [['Fecha y hora', 26], ['Cliente', 24], ['Celular', 16], ['DNI', 14], ['Sede', 16], ['Entrega', 22], ['Productos', 42], ['Regalos', 24], ['Descuentos', 34], ['Forma de pago', 19]].concat(paid ? [] : [['Estado', 15]], [['Total', 14, 'hr'], ['Atendió', 28], ['Nota', 22], ['N° de pedido', 17]]);
     const rows = list.map((o) => [dateC(paid ? M.paidAt(o) : o.date), C(o.customer.name, 'b'), telC(o.customer.phone), dniC(o.customer.dni), C(sedeName(o.sede), 't'), C((MODO[o.mode] || cap(o.mode)) + (o.address ? '\n' + o.address : ''), 't'),
       C(o.items.map((i) => i.qty + ' × ' + i.name + (i.detail && i.kind !== 'pack' ? ' (' + i.detail + ')' : '')).join('\n'), 't'), C((o.gifts || []).join('\n'), 't'), C((o.discounts || []).map((d) => d.label + (d.amount > 0 && !/S\/ ?[\d.,]+$/.test(d.label) ? ' (' + money(d.amount) + ')' : '')).join('\n'), 't'), C(o.payment || 'Sin anotar', 't')]
       .concat(paid ? [] : [C(cap(stl(o.status)), o.status === 'entregado' ? 'ok' : o.status === 'cancelado' ? 'bad' : 'warn')], [C(o.total, 'mb'), C(M.paidBy(o), 't'), C(o.notes || '', 't'), C(o.id, 't')]));
@@ -1174,19 +1174,19 @@
       file = 'Pedidos-' + today;
     } else if (kind === 'clients') {
       const list = M.customers(), top = list.slice().sort((a, b) => b.spent - a.spent).slice(0, 10);
-      const cols = [['Nombre', 26], ['Celular', 14], ['DNI', 11], ['Sede', 13], ['Compras', 10, 'hr'], ['Sellos', 9, 'hr'], ['Total gastado', 15, 'hr'], ['Última compra', 21], ['Cumpleaños', 17], ['Objetivo', 16], ['Se le puede escribir', 18], ['Notas', 34]];
+      const cols = [['Nombre', 26], ['Celular', 16], ['DNI', 14], ['Sede', 16], ['Compras', 10, 'hr'], ['Sellos', 9, 'hr'], ['Total gastado', 15, 'hr'], ['Última compra', 26], ['Cumpleaños', 20], ['Objetivo', 18], ['Se le puede escribir', 23], ['Notas', 34]];
       sheets = [sumSheet('Suplementos MQG · Clientes', made, [['Clientes', list.length], ['Total gastado', list.reduce((s, c) => s + c.spent, 0), 'kvm']], [{ title: 'Los 10 que más compran', heads: ['Cliente', 'Compras', 'Total'], rows: top.map((c) => ({ k: c.name, n: c.orders, total: c.spent })), top: true, chart: 'Total gastado por cliente' }, { title: 'Clientes por sede', heads: ['Sede', 'Clientes'], rows: countBy(list, (c) => sedeName(c.sede)), chart: 'Clientes por sede' }]),
         tableSheet('Clientes', 'Todos los clientes', made + ' · datos personales: no compartir', cols, list.map((c) => [C(c.name, 'b'), telC(c.phone), dniC(c.dni), C(sedeName(c.sede), 't'), C(c.orders, 'n'), C(c.stamps, 'n'), C(c.spent, 'mb'), dateC(c.last), C(bdayText(c.profile.birthday), 't'), C(GOALS[c.profile.goal] || '', 't'), C(c.profile.consent ? 'Sí' : 'No', c.profile.consent ? 'ok' : 't'), C(c.profile.notes || '', 't')]))];
       file = 'Clientes-' + today;
     } else if (kind === 'premios') {
       const list = premList(), ST = { espera: ['En espera', 'warn'], pedido: ['En un pedido', 'warn'], entregado: ['Entregado', 'ok'], anulado: ['Anulado', 'bad'] }, st = (r) => M.rewardState(r), n = (k) => list.filter((r) => st(r) === k).length, live = list.filter((r) => st(r) !== 'anulado');
-      const cols = [['Cliente', 26], ['Celular', 14], ['Premio', 26], ['Estado', 14], ['Ganó el', 21], ['Sede', 13], ['Entregado el', 21], ['Entregado en', 15], ['Entregado por', 30], ['Código del premio', 18], ['N° de pedido', 14]];
+      const cols = [['Cliente', 26], ['Celular', 16], ['Premio', 26], ['Estado', 17], ['Ganó el', 26], ['Sede', 16], ['Entregado el', 26], ['Entregado en', 18], ['Entregado por', 30], ['Código del premio', 21], ['N° de pedido', 17]];
       sheets = [sumSheet('Suplementos MQG · Premios de la ruleta', made, [['En espera', n('espera') + n('pedido')], ['Entregados', n('entregado')]], [{ title: 'Por entregar', heads: ['Premio', 'Cantidad'], rows: countBy(list.filter((r) => ['espera', 'pedido'].includes(st(r))), (r) => M.prizeText(r.prize)), chart: 'Premios por entregar' }, { title: 'Todos los que salieron', heads: ['Premio', 'Cantidad'], rows: countBy(live, (r) => M.prizeText(r.prize)), chart: 'Premios que salieron en la ruleta' }]),
         tableSheet('Premios', 'Lista de premios', made, cols, list.map((r) => [C(r.name || 'Sin nombre', 'b'), telC(r.phone), C(M.prizeText(r.prize), 'b'), C(ST[st(r)][0], ST[st(r)][1]), dateC(r.createdAt), C(orderSede(r) ? sedeName(orderSede(r)) : '', 't'), dateC(st(r) === 'entregado' ? r.redeemedAt : ''), C(st(r) !== 'entregado' ? '' : r.redeemedSede ? sedeName(r.redeemedSede) : 'Con un pedido', 't'), C(st(r) === 'entregado' ? r.redeemedBy || '' : '', 't'), C(r.code, 't'), C(r.orderId || '', 't')]))];
       file = 'Premios-' + today;
     } else {
       const list = db().raffle.filter((r) => r.month === rmonth), mes = cap(MESES[Number(rmonth.slice(5)) - 1]) + ' ' + rmonth.slice(0, 4);
-      sheets = [tableSheet('Participantes', 'Sorteo de ' + mes, plural(list.length, 'participante') + ' · ' + made, [['Nombre', 22], ['Apellido', 22], ['Celular', 14], ['Sede', 14], ['Se inscribió el', 21]], list.map((r) => [C(r.nombre, 'b'), C(r.apellido, 'b'), telC(r.phone), C(sedeName(r.sede), 't'), dateC(r.date)]))];
+      sheets = [tableSheet('Participantes', 'Sorteo de ' + mes, plural(list.length, 'participante') + ' · ' + made, [['Nombre', 22], ['Apellido', 22], ['Celular', 16], ['Sede', 16], ['Se inscribió el', 26]], list.map((r) => [C(r.nombre, 'b'), C(r.apellido, 'b'), telC(r.phone), C(sedeName(r.sede), 't'), dateC(r.date)]))];
       file = 'Sorteo-' + rmonth;
     }
     download('MQG-' + file + '.xlsx', XL().build(sheets)); toast('Excel descargado ✓');
